@@ -303,7 +303,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(resp)
 
-srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+class FastHTTPServer(http.server.HTTPServer):
+    def server_bind(self):
+        http.server.socketserver.TCPServer.server_bind(self)
+        self.server_name = "127.0.0.1"
+        self.server_port = self.server_address[1]
+
+srv = FastHTTPServer(("127.0.0.1", 0), Handler)
 srv.timeout = 5
 with open(port_file + ".tmp", "w") as pf:
     pf.write(str(srv.server_address[1]))
@@ -357,7 +363,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+class FastHTTPServer(http.server.HTTPServer):
+    def server_bind(self):
+        http.server.socketserver.TCPServer.server_bind(self)
+        self.server_name = "127.0.0.1"
+        self.server_port = self.server_address[1]
+
+srv = FastHTTPServer(("127.0.0.1", 0), Handler)
 srv.timeout = 5
 with open(port_file + ".tmp", "w") as pf:
     pf.write(str(srv.server_address[1]))
