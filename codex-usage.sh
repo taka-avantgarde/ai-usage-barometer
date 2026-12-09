@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # <xbar.title>Codex Usage Barometer</xbar.title>
-# <xbar.version>v0.10.3</xbar.version>
+# <xbar.version>v0.10.4</xbar.version>
 # <xbar.author>Takayuki Miyano / Atlas Associates Inc.</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>Shows Codex primary and secondary usage limits in the macOS menu bar.</xbar.desc>
@@ -12,7 +12,7 @@
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 set -u
 
-VERSION="0.10.3"
+VERSION="0.10.4"
 REPO="${REPO:-taka-avantgarde/codex-usage-barometer}"
 UPDATE_CHECK="${UPDATE_CHECK:-1}"
 UPDATE_INTERVAL="${UPDATE_INTERVAL:-86400}"
@@ -47,6 +47,10 @@ DEFAULT_ENDPOINTS=(
 
 mkdir -p "$CACHE_DIR" 2>/dev/null || true
 chmod 700 "$CACHE_DIR" 2>/dev/null || true
+
+if [[ "${1:-}" == "--force" || "${2:-}" == "--force" ]]; then
+  AIBAR_FORCE_REFRESH=1
+fi
 
 write_error() {
   printf '%s\n' "$1" > "$ERROR_FILE" 2>/dev/null || true
@@ -273,10 +277,12 @@ refresh_auth_token() {
   local rt resp new_at tmp_auth
   rt="$(jq -r '.tokens.refresh_token // empty' "$AUTH_FILE" 2>/dev/null)"
   [[ -n "$rt" ]] || return 1
-  resp="$(curl -sS --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
-    -X POST "https://auth.openai.com/oauth/token" \
-    -H "Content-Type: application/json" \
-    -d "{\"client_id\":\"app_EMoamEEZ73f0CkXaXp7hrann\",\"grant_type\":\"refresh_token\",\"refresh_token\":\"$rt\"}" 2>/dev/null || true)"
+  resp="$(jq -cn --arg rt "$rt" \
+    '{"client_id":"app_EMoamEEZ73f0CkXaXp7hrann","grant_type":"refresh_token","refresh_token":$rt}' | \
+    curl -sS --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+      -X POST "https://auth.openai.com/oauth/token" \
+      -H "Content-Type: application/json" \
+      --data-binary @- 2>/dev/null || true)"
   new_at="$(printf '%s' "$resp" | jq -r '.access_token // empty' 2>/dev/null)"
   [[ -n "$new_at" ]] || return 1
   tmp_auth="$(mktemp "$CACHE_DIR/auth.XXXXXX")" || return 1
@@ -298,6 +304,20 @@ refresh_auth_token() {
   fi
   rm -f "$tmp_auth"
   return 1
+}
+
+codex_curl_status() {
+  local url="$1" out_file="$2" tok="$3" acct="$4" clean_tok clean_acct cfg
+  clean_tok="$(printf '%s' "$tok" | tr -d '\r\n' | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  cfg="header = \"Authorization: Bearer ${clean_tok}\""
+  if [[ -n "$acct" ]]; then
+    clean_acct="$(printf '%s' "$acct" | tr -d '\r\n' | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    cfg="${cfg}"$'\n'"header = \"ChatGPT-Account-Id: ${clean_acct}\""
+  fi
+  printf '%s\n' "$cfg" | curl -sS -K - -o "$out_file" -w '%{http_code}' \
+    --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+    -H "Accept: application/json" -H "User-Agent: codex-cli" \
+    "$url" 2>/dev/null || printf '000'
 }
 
 fetch_live() {
@@ -329,23 +349,14 @@ fetch_live() {
       write_error "Refusing non-OpenAI usage endpoint. Set CODEX_USAGE_ALLOW_NON_OPENAI_ENDPOINT=1 only for controlled testing."
       continue
     fi
-    local headers=(-H "Authorization: Bearer $token" -H "Accept: application/json" -H "User-Agent: codex-cli")
-    [[ -n "$account" ]] && headers+=(-H "ChatGPT-Account-Id: $account")
-
-    status="$(curl -sS -o "$tmp" -w '%{http_code}' \
-      --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
-      "${headers[@]}" "$endpoint" 2>/dev/null || printf '000')"
+    status="$(codex_curl_status "$endpoint" "$tmp" "$token" "$account")"
 
     if [[ "$status" == "401" && -z "${CODEX_USAGE_ENDPOINT:-}" ]]; then
       local refreshed
       refreshed="$(refresh_auth_token || true)"
       if [[ -n "$refreshed" ]]; then
         token="$refreshed"
-        headers=(-H "Authorization: Bearer $token" -H "Accept: application/json" -H "User-Agent: codex-cli")
-        [[ -n "$account" ]] && headers+=(-H "ChatGPT-Account-Id: $account")
-        status="$(curl -sS -o "$tmp" -w '%{http_code}' \
-          --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
-          "${headers[@]}" "$endpoint" 2>/dev/null || printf '000')"
+        status="$(codex_curl_status "$endpoint" "$tmp" "$token" "$account")"
       fi
     fi
 

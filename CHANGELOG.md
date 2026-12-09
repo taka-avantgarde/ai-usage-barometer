@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.4 — 2026-12-09
+
+- Eliminate `ps -ax` credential exposure across Claude, Codex, and Gemini by passing auth headers and refresh tokens via stdin (`curl -K -` / `--data-binary @-`) and moving Antigravity local Connect RPC to in-process Python `urllib.request` (eliminating 2 external `curl` forks per poll and bypassing `HTTP_PROXY`).
+- Move auto-update logs out of shared `/tmp` into user-private `chmod 700` `~/.cache/claude-codex-bar/update.log`.
+- Modernize GitHub Actions CI (`macos-latest`, immutable `actions/checkout` v7.0.1 commit SHA pin, least-privilege `permissions: contents: read`, and job timeouts) and remove superseded v0.1–v0.2 scratch release-note files.
+
+## 0.10.3 — 2026-11-25
+
+- Ship Apple-notarized Universal Binary (`arm64` + `x86_64`) for Apple Silicon and Intel Macs.
+- Harden background auto-update (`--update` / `install-app.sh`) with dedicated timeouts, stale Gemini/Codex cache purge on upgrade, atomic `auto_updated_version` tracking, and detached relaunch.
+- Add Antigravity 2.x live daemon quota discovery (`~/.gemini/antigravity/daemon/*.json`) for `5h → 1w`, `--force` instant cache bypass on **Refresh now** / **Save**, and full 14-language README parity.
+
 ## 0.2.7 — 2026-07-30
 
 - Restore the stable unified menu-bar UI after the Claude status-line experiments.

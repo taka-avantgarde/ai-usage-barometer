@@ -2,12 +2,25 @@ name: test
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   shell:
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Syntax
-        run: bash -n ai-usage.60s.sh install.sh uninstall.sh claude-usage.sh codex-usage.sh claude-statusline-capture.sh configure-claude-statusline.sh tests/run.sh
+        run: |
+          for sh in *.sh scripts/*.sh app/*.sh tests/*.sh; do
+            [ -f "$sh" ] || continue
+            bash -n "$sh"
+          done
       - name: Tests
         run: ./tests/run.sh

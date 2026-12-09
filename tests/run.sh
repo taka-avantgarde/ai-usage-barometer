@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "✘ tests/run.sh failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP_ROOT="${TMPDIR:-/tmp}"
 [[ -d "$TMP_ROOT" && -w "$TMP_ROOT" ]] || TMP_ROOT="/tmp"
@@ -132,7 +133,7 @@ assert_spec_line "$SPEC" "#666666" "  │  "
 assert_spec_line "$SPEC" "#4F7FA8" "7d ███░░"
 grep -q '^5h  .*1% used.*color=#B54F02' <<< "$OUT"
 grep -q '^7d  .*97% used.*color=#FF7045' <<< "$OUT"
-grep -q '^Version v0.10.3' <<< "$OUT"
+grep -q '^Version v0.10.4' <<< "$OUT"
 
 # No official Claude data: omit Claude from the macOS header while keeping its
 # setup guidance inside the dropdown. Do not show a misleading warning gauge.
@@ -278,10 +279,10 @@ grep -q '^5h   ██████████   4% used' <<< "$GEMINI_Q_OUT"
 grep -q '^1w   ████████░░   16% used' <<< "$GEMINI_Q_OUT"
 
 # Gemini Antigravity 2.x daemon/hub_*.json live endpoint discovery + --force cache bypass test
-DAEMON_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
-python3 - "$DAEMON_PORT" "$TMP/gemini-quota-summary.json" <<'PYSERVER' &
+rm -f "$TMP/daemon.port"
+python3 - "$TMP/daemon.port" "$TMP/gemini-quota-summary.json" <<'PYSERVER' &
 import http.server, json, sys
-port = int(sys.argv[1])
+port_file = sys.argv[1]
 qpath = sys.argv[2]
 with open(qpath) as f:
     qbody = f.read().encode("utf-8")
@@ -290,22 +291,30 @@ ubody = json.dumps({"userStatus": {"userTier": {"name": "Google AI Ultra"}}}).en
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_POST(self):
+        clen = int(self.headers.get("Content-Length", "0") or 0)
+        if clen > 0:
+            self.rfile.read(clen)
         if self.headers.get("x-codeium-csrf-token") != "test-csrf-token":
             self.send_response(403); self.end_headers(); return
+        resp = qbody if "RetrieveUserQuotaSummary" in self.path else ubody
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(resp)))
         self.end_headers()
-        if "RetrieveUserQuotaSummary" in self.path:
-            self.wfile.write(qbody)
-        else:
-            self.wfile.write(ubody)
+        self.wfile.write(resp)
 
-srv = http.server.HTTPServer(("127.0.0.1", port), Handler)
+srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+srv.timeout = 5
+with open(port_file + ".tmp", "w") as pf:
+    pf.write(str(srv.server_address[1]))
+import os
+os.replace(port_file + ".tmp", port_file)
 srv.handle_request()
 srv.handle_request()
 PYSERVER
 SRV_PID=$!
-sleep 0.2
+for _ in {1..100}; do [[ -s "$TMP/daemon.port" ]] && break; sleep 0.05; done
+DAEMON_PORT="$(cat "$TMP/daemon.port")"
 mkdir -p "$TMP/daemon" "$TMP/home/.cache/gemini-usage-barometer"
 cat > "$TMP/daemon/hub_${DAEMON_PORT}.json" <<JSON
 {"pid": $$, "httpPort": $DAEMON_PORT, "lsVersion": "2.34.0", "csrfToken": "test-csrf-token"}
@@ -317,6 +326,55 @@ JSON
 DAEMON_JSON="$(HOME="$TMP/home" ANTIGRAVITY_DAEMON_DIR="$TMP/daemon" ANTIGRAVITY_DAEMON_ONLY=1 "$ROOT/gemini-usage.sh" --json --force)"
 wait "$SRV_PID" 2>/dev/null || true
 jq -e '.source == "live" and .plan == "Google AI Ultra" and .primary.label == "5h" and .primary.used_percent == 4 and .secondary.label == "1w" and .secondary.used_percent == 16' <<< "$DAEMON_JSON" >/dev/null
+
+# Security regression: tokens must never be passed on curl CLI argv (ps -ax exposure),
+# and predictable shared /tmp log paths must not be used.
+! grep -E -- '-H "Authorization: Bearer \$|x-codeium-csrf-token: \{|refresh_token\\":\\"\$' \
+  "$ROOT/claude-codex.60s.sh" "$ROOT/codex-usage.sh" "$ROOT/gemini-usage.sh"
+! grep -q '/tmp/ai-usage-barometer-update.log' "$ROOT/claude-codex.60s.sh"
+
+# Codex live HTTP fetch via ps-safe curl -K - stdin config
+rm -f "$TMP/codex.port"
+python3 - "$TMP/codex.port" <<'PYCODEX' &
+import http.server, json, os, sys, time
+port_file = sys.argv[1]
+now = int(time.time())
+body = json.dumps({
+    "plan_type": "pro",
+    "rate_limit": {
+        "primary_window": {"used_percent": 12, "limit_window_seconds": 18000, "reset_at": now + 3600},
+        "secondary_window": {"used_percent": 34, "limit_window_seconds": 604800, "reset_at": now + 86400},
+    }
+}).encode("utf-8")
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def do_GET(self):
+        if self.headers.get("Authorization") != "Bearer test-codex-secret" or self.headers.get("ChatGPT-Account-Id") != "acct-42":
+            self.send_response(401); self.end_headers(); return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+srv.timeout = 5
+with open(port_file + ".tmp", "w") as pf:
+    pf.write(str(srv.server_address[1]))
+os.replace(port_file + ".tmp", port_file)
+srv.handle_request()
+PYCODEX
+CODEX_SRV_PID=$!
+for _ in {1..100}; do [[ -s "$TMP/codex.port" ]] && break; sleep 0.05; done
+CODEX_PORT="$(cat "$TMP/codex.port")"
+mkdir -p "$TMP/codex-home"
+cat > "$TMP/codex-home/auth.json" <<'JSON'
+{"tokens":{"access_token":"test-codex-secret","account_id":"acct-42"}}
+JSON
+CODEX_LIVE_OUT="$(HOME="$TMP/home" CODEX_HOME="$TMP/codex-home" CODEX_USAGE_ENDPOINT="http://127.0.0.1:$CODEX_PORT/wham/usage" CODEX_USAGE_ALLOW_NON_OPENAI_ENDPOINT=1 "$ROOT/codex-usage.sh" --force)"
+wait "$CODEX_SRV_PID" 2>/dev/null || true
+grep -q '^5h   █████████░   12% used' <<< "$CODEX_LIVE_OUT"
+grep -q '^7d   ███████░░░   34% used' <<< "$CODEX_LIVE_OUT"
 
 # Verify claude-codex.60s.sh --json includes Claude, Codex, Gemini
 JSON_OUT="$(HOME="$TMP/home" CODEX_HELPER="$ROOT/tests/fixtures/codex-helper.sh" GEMINI_HELPER="$ROOT/tests/fixtures/gemini-helper.sh" "$ROOT/claude-codex.60s.sh" --json)"

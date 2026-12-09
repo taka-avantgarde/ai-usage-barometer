@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # <xbar.title>Gemini Usage Barometer</xbar.title>
-# <xbar.version>v0.10.3</xbar.version>
+# <xbar.version>v0.10.4</xbar.version>
 # <xbar.author>Takayuki Miyano / Atlas Associates Inc.</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>Shows Gemini usage limits for Antigravity in the macOS menu bar.</xbar.desc>
@@ -12,7 +12,7 @@
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 set -u
 
-VERSION="0.10.3"
+VERSION="0.10.4"
 WARN="${WARN:-70}"
 DANGER="${DANGER:-90}"
 OK_COLOR="${OK_COLOR:-#158F6A}"
@@ -140,7 +140,7 @@ format_local_time() {
 # Python extractor: reads test fixture, Antigravity 2.x daemon registry, legacy language_server, or SQLite state.vscdb
 fetch_data() {
   GEMINI_CACHE_FILE="$CACHE_FILE" python3 - <<'PY'
-import glob, os, sys, json, time, re, struct, sqlite3, subprocess, base64
+import glob, os, sys, json, time, re, struct, sqlite3, subprocess, base64, ssl, urllib.request
 from datetime import datetime, timezone
 
 now = int(time.time())
@@ -308,6 +308,25 @@ if test_json and os.path.isfile(test_json):
 cached_live = load_cached_live()
 cached_sec = cached_live.get("secondary") if isinstance(cached_live, dict) else None
 
+_local_opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    urllib.request.HTTPSHandler(context=ssl._create_unverified_context()),
+)
+
+def post_local_rpc(url, token, body_bytes):
+    req = urllib.request.Request(
+        url,
+        data=body_bytes,
+        headers={
+            "x-codeium-csrf-token": str(token),
+            "Connect-Protocol-Version": "1",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with _local_opener.open(req, timeout=2) as resp:
+        return resp.read()
+
 def query_ls_endpoint(scheme, port, token):
     try:
         port_num = int(port)
@@ -316,19 +335,11 @@ def query_ls_endpoint(scheme, port, token):
     except Exception:
         return None
     base_url = f"{scheme}://127.0.0.1:{port_num}/exa.language_server_pb.LanguageServerService"
-    headers = [
-        "-H", f"x-codeium-csrf-token: {token}",
-        "-H", "Connect-Protocol-Version: 1",
-        "-H", "Content-Type: application/json",
-    ]
-    payload = '{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}'
+    payload = b'{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}'
     plan = None
     ustatus = None
     try:
-        out_u = subprocess.check_output(
-            ["curl", "-k", "-s", "-m", "2", "-X", "POST", f"{base_url}/GetUserStatus"] + headers + ["-d", payload],
-            stderr=subprocess.DEVNULL
-        )
+        out_u = post_local_rpc(f"{base_url}/GetUserStatus", token, payload)
         if out_u and b"userStatus" in out_u:
             ustatus = (json.loads(out_u).get("userStatus") or {})
             tier = ustatus.get("userTier") or {}
@@ -336,10 +347,7 @@ def query_ls_endpoint(scheme, port, token):
     except Exception:
         pass
     try:
-        out_q = subprocess.check_output(
-            ["curl", "-k", "-s", "-m", "2", "-X", "POST", f"{base_url}/RetrieveUserQuotaSummary"] + headers + ["-d", "{}"],
-            stderr=subprocess.DEVNULL
-        )
+        out_q = post_local_rpc(f"{base_url}/RetrieveUserQuotaSummary", token, b"{}")
         if out_q and b"groups" in out_q:
             res = parse_quota_summary(json.loads(out_q), plan or "Google AI", "live")
             if res:

@@ -6,7 +6,7 @@
 # part is capacity left, the dotted tail is what has been spent.
 #
 # <xbar.title>AI Usage Barometer</xbar.title>
-# <xbar.version>v0.10.3</xbar.version>
+# <xbar.version>v0.10.4</xbar.version>
 # <xbar.author>Takayuki Miyano</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>One menu-bar item for Claude, Codex and Gemini usage, with per-window toggles.</xbar.desc>
@@ -19,7 +19,7 @@
 #
 # License: MIT
 #
-VERSION="v0.10.3"
+VERSION="v0.10.4"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 FORCE_REFRESH=0
 if [ "${AIBAR_FORCE_REFRESH:-0}" = 1 ] || [ "${1:-}" = "--force" ] || [ "${2:-}" = "--force" ]; then
@@ -139,13 +139,13 @@ if [ "${1:-}" = "--set" ] && [ -n "${2:-}" ]; then
 fi
 # 更新はメニューから1クリックで完了させる。通知だけ出して手順を読ませない。
 if [ "${1:-}" = "--update" ]; then
-  if [ -x "$UPDATER" ]; then "$UPDATER" >/tmp/ai-usage-barometer-update.log 2>&1
+  if [ -x "$UPDATER" ]; then "$UPDATER" >"$CFG/update.log" 2>&1
   else /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.sh)" \
-       >/tmp/ai-usage-barometer-update.log 2>&1; fi
+       >"$CFG/update.log" 2>&1; fi
   exit 0
 fi
 if [ "${AUB_ACTION:-}" = update ] && [ -x "$UPDATER" ]; then
-  "$UPDATER" >/tmp/ai-usage-barometer-update.log 2>&1 &
+  "$UPDATER" >"$CFG/update.log" 2>&1 &
 fi
 # Refresh values after a web-view action so the same invocation renders the
 # updated menu-bar state rather than the values read before applying it.
@@ -222,7 +222,7 @@ if [ "$UPDATE_AVAILABLE" = 1 ]; then
     if [ "$LAST_AUTO_UPDATED" != "$LATEST_VERSION" ]; then
       printf '%s\n' "$LATEST_VERSION" > "$CFG/auto_updated_version" 2>/dev/null || true
       osascript -e "display notification \"Updating automatically to $LATEST_VERSION (Claude, Codex & Gemini)…\" with title \"AI Usage Barometer\"" 2>/dev/null || true
-      "$SELF_PATH" --update >/tmp/ai-usage-barometer-update.log 2>&1 &
+      "$SELF_PATH" --update >"$CFG/update.log" 2>&1 &
     fi
   fi
 fi
@@ -362,8 +362,10 @@ elif [ "$CL_ACTIVE" = 1 ]; then
     CL_ERR="$T_NOCRED"
     rm -f "$CACHEF"; cU5=""; cU7=""
   else
-    RESP=$(curl -s -m 8 -w $'\n%{http_code}' "$ENDPOINT" \
-            -H "Authorization: Bearer $TOKEN" -H "anthropic-beta: $BETA")
+    CLEAN_TOK=$(printf '%s' "$TOKEN" | tr -d '\r\n' | sed 's/\\/\\\\/g; s/"/\\"/g')
+    RESP=$(printf 'header = "Authorization: Bearer %s"\n' "$CLEAN_TOK" | \
+      curl -s --connect-timeout 4 -m 8 -K - -w $'\n%{http_code}' "$ENDPOINT" \
+        -H "anthropic-beta: $BETA")
     CODE="${RESP##*$'\n'}"; BODY="${RESP%$'\n'*}"
     if [ "$CODE" = "401" ]; then
       CL_ERR="$T_REAUTH"
