@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5 — 2026-12-18
+
+- Speed up `claude-codex.60s.sh --json` by 8.6x (`1,299 ms → 150 ms`) by replacing ~120 per-refresh subshells, `sed`, and `awk` forks with Bash 3.2 native regex (`BASH_REMATCH`), `printf -v` zero-fork JSON serialization, integer fast-paths, and single-pass `jq` extraction in `codex-usage.sh`.
+- Enforce strict `0600` (`umask 077` + Swift `.posixPermissions: 0o600`) across all files in `~/.cache/claude-codex-bar/`.
+- Neutralize CRLF (`\r`) and quote edge cases in helper output / JSON serialization, and add a strict `Content-Security-Policy` (`default-src 'none'`) to `settings.html`.
+
 ## 0.10.4 — 2026-12-09
 
 - Eliminate `ps -ax` credential exposure across Claude, Codex, and Gemini by passing auth headers and refresh tokens via stdin (`curl -K -` / `--data-binary @-`) and moving Antigravity local Connect RPC to in-process Python `urllib.request` (eliminating 2 external `curl` forks per poll and bypassing `HTTP_PROXY`).

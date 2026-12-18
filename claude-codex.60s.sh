@@ -6,7 +6,7 @@
 # part is capacity left, the dotted tail is what has been spent.
 #
 # <xbar.title>AI Usage Barometer</xbar.title>
-# <xbar.version>v0.10.4</xbar.version>
+# <xbar.version>v0.10.5</xbar.version>
 # <xbar.author>Takayuki Miyano</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>One menu-bar item for Claude, Codex and Gemini usage, with per-window toggles.</xbar.desc>
@@ -19,8 +19,9 @@
 #
 # License: MIT
 #
-VERSION="v0.10.4"
+VERSION="v0.10.5"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+umask 077
 FORCE_REFRESH=0
 if [ "${AIBAR_FORCE_REFRESH:-0}" = 1 ] || [ "${1:-}" = "--force" ] || [ "${2:-}" = "--force" ]; then
   FORCE_REFRESH=1
@@ -42,6 +43,7 @@ UPDATER="${AI_USAGE_UPDATER:-$SELF_DIR/.ai-usage-barometer/update.sh}"
 # ── 表示設定 ──
 CFG="$HOME/.cache/claude-codex-bar"; mkdir -p "$CFG" 2>/dev/null; chmod 700 "$CFG" 2>/dev/null || true
 rd() { local v=1; [ -f "$CFG/$1" ] && read -r v < "$CFG/$1" 2>/dev/null; case "$v" in 0|1) ;; *) v=1 ;; esac; printf '%s' "$v"; }
+rd_into() { local v=1; [ -f "$CFG/$2" ] && read -r v < "$CFG/$2" 2>/dev/null; case "$v" in 0|1) ;; *) v=1 ;; esac; printf -v "$1" '%s' "$v"; }
 # jq があれば使う。無い環境でも動くよう、必要な取り出しだけ代替を用意する。
 # アプリ単体で入れた人に Homebrew を強いないため。読むのは3種類の決まった形
 # （鍵・使用量・リリース）だけなので、汎用パーサは要らない。
@@ -62,13 +64,13 @@ jpick() { # jpick <json> <field> [parent]
   printf '%s' "$v"
 }
 
-CL_ON=$(rd claude_on); C5=$(rd c5); C5P=$(rd c5p); C7=$(rd c7); C7P=$(rd c7p)
-CX_ON=$(rd codex_on); CXP=$(rd cxp); CX5=$(rd cx5); CX7=$(rd cx7)
-GM_ON=$(rd gemini_on); GM5=$(rd gm5); GM5P=$(rd gm5p); GM7=$(rd gm7); GM7P=$(rd gm7p)
-CMP=$(rd cmp)
+rd_into CL_ON claude_on; rd_into C5 c5; rd_into C5P c5p; rd_into C7 c7; rd_into C7P c7p
+rd_into CX_ON codex_on; rd_into CXP cxp; rd_into CX5 cx5; rd_into CX7 cx7
+rd_into GM_ON gemini_on; rd_into GM5 gm5; rd_into GM5P gm5p; rd_into GM7 gm7; rd_into GM7P gm7p
+rd_into CMP cmp
 # Preserve the legacy shared Codex percentage preference on first upgrade.
-if [ -f "$CFG/cx5p" ]; then CX5P=$(rd cx5p); else CX5P=$CXP; fi
-if [ -f "$CFG/cx7p" ]; then CX7P=$(rd cx7p); else CX7P=$CXP; fi
+if [ -f "$CFG/cx5p" ]; then rd_into CX5P cx5p; else CX5P=$CXP; fi
+if [ -f "$CFG/cx7p" ]; then rd_into CX7P cx7p; else CX7P=$CXP; fi
 IV=3; [ -f "$CFG/iv" ] && read -r IV < "$CFG/iv" 2>/dev/null
 case "$IV" in 1|3|5) ;; *) IV=3 ;; esac
 
@@ -150,10 +152,10 @@ fi
 # Refresh values after a web-view action so the same invocation renders the
 # updated menu-bar state rather than the values read before applying it.
 if [ -n "${AUB_KEY:-}${AUB_BULK:-}" ]; then
-  CL_ON=$(rd claude_on); C5=$(rd c5); C5P=$(rd c5p); C7=$(rd c7); C7P=$(rd c7p)
-  CX_ON=$(rd codex_on); CX5=$(rd cx5); CX5P=$(rd cx5p); CX7=$(rd cx7); CX7P=$(rd cx7p)
-  GM_ON=$(rd gemini_on); GM5=$(rd gm5); GM5P=$(rd gm5p); GM7=$(rd gm7); GM7P=$(rd gm7p)
-  CMP=$(rd cmp)
+  rd_into CL_ON claude_on; rd_into C5 c5; rd_into C5P c5p; rd_into C7 c7; rd_into C7P c7p
+  rd_into CX_ON codex_on; rd_into CX5 cx5; rd_into CX5P cx5p; rd_into CX7 cx7; rd_into CX7P cx7p
+  rd_into GM_ON gemini_on; rd_into GM5 gm5; rd_into GM5P gm5p; rd_into GM7 gm7; rd_into GM7P gm7p
+  rd_into CMP cmp
   IV=3; [ -f "$CFG/iv" ] && read -r IV < "$CFG/iv" 2>/dev/null
   case "$IV" in 1|3|5) ;; *) IV=3 ;; esac
 fi
@@ -411,32 +413,40 @@ fi
 
 REM5=$(( P5<0 ? -1 : 100-P5 )); REM7=$(( P7<0 ? -1 : 100-P7 ))
 
-# ── Codex（既存ヘルパーの出力を解析）──
+# ── Codex（既存ヘルパーの出力を解析：フォークゼロの Bash 正規表現）──
+RE_CX_WIN='^[[:space:]]*([0-9]+[a-z]+)[[:space:]].*[^0-9]([0-9]+)% used'
+RE_GM_WIN='^[[:space:]]*([0-9a-zA-Z]+)[[:space:]].*[^0-9]([0-9]+)% used'
+RE_RST='resets in ([^|]*)'
 CX_L1=""; CX_U1=-1; CX_T1=""; CX_L2=""; CX_U2=-1; CX_T2=""; CX_CREDITS=""; CX_ERR=""
 if [ "$CX_ACTIVE" = 1 ]; then
   if [ -x "$CODEX_HELPER" ]; then
     CX_OUT=$("$CODEX_HELPER" 2>/dev/null || true)
     # 詳細部（最初の --- 以降）から「<label> … <n>% used」と「resets in …」を拾う
-    n=0; expect=""
+    n=0; expect=""; in_body=0
     while IFS= read -r line; do
+      line="${line%$'\r'}"
+      if [ "$in_body" = 0 ]; then
+        [ "$line" = "---" ] && in_body=1
+        continue
+      fi
       p="${line%%|*}"
-      lbl=$(printf '%s' "$p" | sed -nE 's/^[[:space:]]*([0-9]+[a-z]+)[[:space:]].*[^0-9]([0-9]+)% used.*/\1/p')
-      if [ -n "$lbl" ]; then
-        usd=$(printf '%s' "$p" | sed -nE 's/.*[^0-9]([0-9]+)% used.*/\1/p')
+      if [[ "$p" =~ $RE_CX_WIN ]]; then
+        lbl="${BASH_REMATCH[1]}"; usd="${BASH_REMATCH[2]}"
         n=$((n+1))
         if [ $n = 1 ]; then CX_L1="$lbl"; CX_U1="$usd"; expect=1
         elif [ $n = 2 ]; then CX_L2="$lbl"; CX_U2="$usd"; expect=2; fi
         continue
       fi
-      rst=$(printf '%s' "$p" | sed -nE 's/.*resets in ([^|]*).*/\1/p' | sed 's/[[:space:]]*$//')
-      if [ -n "$rst" ] && [ -n "$expect" ]; then
-        [ "$expect" = 1 ] && CX_T1="$rst"; [ "$expect" = 2 ] && CX_T2="$rst"
-        expect=""; continue
+      if [ -n "$expect" ] && [[ "$p" =~ $RE_RST ]]; then
+        rst="${BASH_REMATCH[1]}"
+        rst="${rst%"${rst##*[![:space:]]}"}"
+        if [ -n "$rst" ]; then
+          [ "$expect" = 1 ] && CX_T1="$rst"; [ "$expect" = 2 ] && CX_T2="$rst"
+          expect=""; continue
+        fi
       fi
-      case "$p" in Credits:*) CX_CREDITS=$(printf '%s' "$p" | sed 's/[[:space:]]*$//') ;; esac
-    done <<EOF_CX
-$(printf '%s\n' "$CX_OUT" | sed -n '/^---$/,$p')
-EOF_CX
+      case "$p" in Credits:*) CX_CREDITS="${p%"${p##*[![:space:]]}"}" ;; esac
+    done <<< "$CX_OUT"
     [ $n = 0 ] && CX_ERR="$T_CXWAIT"
   else
     CX_ERR="$T_CXMISS"
@@ -463,31 +473,41 @@ cx_window_percentage() {
   esac
 }
 
-# ── Gemini（ヘルパーの出力を解析）──
+# ── Gemini（ヘルパーの出力を解析：フォークゼロの Bash 正規表現）──
 GM_L1=""; GM_U1=-1; GM_T1=""; GM_L2=""; GM_U2=-1; GM_T2=""; GM_PLAN=""; GM_ERR=""
 if [ "$GM_ACTIVE" = 1 ]; then
   if [ -x "$GEMINI_HELPER" ]; then
     GM_OUT=$("$GEMINI_HELPER" 2>/dev/null || true)
-    n=0; expect=""
+    n=0; expect=""; in_body=0
     while IFS= read -r line; do
+      line="${line%$'\r'}"
+      if [ "$in_body" = 0 ]; then
+        [ "$line" = "---" ] && in_body=1
+        continue
+      fi
       p="${line%%|*}"
-      lbl=$(printf '%s' "$p" | sed -nE 's/^[[:space:]]*([0-9a-zA-Z]+)[[:space:]].*[^0-9]([0-9]+)% used.*/\1/p')
-      if [ -n "$lbl" ]; then
-        usd=$(printf '%s' "$p" | sed -nE 's/.*[^0-9]([0-9]+)% used.*/\1/p')
+      if [[ "$p" =~ $RE_GM_WIN ]]; then
+        lbl="${BASH_REMATCH[1]}"; usd="${BASH_REMATCH[2]}"
         n=$((n+1))
         if [ $n = 1 ]; then GM_L1="$lbl"; GM_U1="$usd"; expect=1
         elif [ $n = 2 ]; then GM_L2="$lbl"; GM_U2="$usd"; expect=2; fi
         continue
       fi
-      rst=$(printf '%s' "$p" | sed -nE 's/.*resets in ([^|]*).*/\1/p' | sed 's/[[:space:]]*$//')
-      if [ -n "$rst" ] && [ -n "$expect" ]; then
-        [ "$expect" = 1 ] && GM_T1="$rst"; [ "$expect" = 2 ] && GM_T2="$rst"
-        expect=""; continue
+      if [ -n "$expect" ] && [[ "$p" =~ $RE_RST ]]; then
+        rst="${BASH_REMATCH[1]}"
+        rst="${rst%"${rst##*[![:space:]]}"}"
+        if [ -n "$rst" ]; then
+          [ "$expect" = 1 ] && GM_T1="$rst"; [ "$expect" = 2 ] && GM_T2="$rst"
+          expect=""; continue
+        fi
       fi
-      case "$p" in Plan:*) GM_PLAN=$(printf '%s' "$p" | sed 's/^[[:space:]]*Plan:[[:space:]]*//; s/[[:space:]]*$//') ;; esac
-    done <<EOF_GM
-$(printf '%s\n' "$GM_OUT" | sed -n '/^---$/,$p')
-EOF_GM
+      case "$p" in Plan:*)
+        tmp_pl="${p#*Plan:}"
+        tmp_pl="${tmp_pl#"${tmp_pl%%[![:space:]]*}"}"
+        GM_PLAN="${tmp_pl%"${tmp_pl##*[![:space:]]}"}"
+        ;;
+      esac
+    done <<< "$GM_OUT"
     [ $n = 0 ] && GM_ERR="$T_GMWAIT"
   else
     GM_ERR="$T_GMMISS"
@@ -520,12 +540,28 @@ disp_lbl() { [ "$1" = "7d" ] && printf '1w' || printf '%s' "$1"; }
 # jq は使わない。アプリ単体で入れた人の環境に Homebrew がある保証はなく、
 # 「Mac アプリです」と言って配る以上、別のパッケージマネージャを前提にできない。
 if [ "${1:-}" = "--json" ]; then
-  jesc() { local v=${1//\\/\\\\}; v=${v//\"/\\\"}; v=${v//$'\n'/ }; v=${v//$'\t'/ }; printf '%s' "$v"; }
-  jbool() { if [ "$1" = 1 ]; then printf 'true'; else printf 'false'; fi; }
-  jnum() { case "$1" in ''|*[!0-9-]*) printf '%s' "${2:-0}" ;; *) printf '%s' "$1" ;; esac; }
-  jwin() { # jwin <label> <left> <color> <resets> <show> <pct>
-    printf '{"label":"%s","left":%s,"color":"%s","resets":"%s","show":%s,"pct":%s}' \
-      "$(jesc "$(disp_lbl "$1")")" "$(jnum "$2" -1)" "$(jesc "$3")" "$(jesc "$4")" "$(jbool "$5")" "$(jbool "$6")"
+  jesc_v() {
+    local _o="$1" v="$2"
+    v=${v//\\/\\\\}; v=${v//\"/\\\"}
+    v=${v//$'\r'/ }; v=${v//$'\n'/ }; v=${v//$'\t'/ }
+    printf -v "$_o" '%s' "$v"
+  }
+  jnum_v() {
+    case "$2" in ''|*[!0-9-]*) printf -v "$1" '%s' "${3:-0}" ;; *) printf -v "$1" '%s' "$2" ;; esac
+  }
+  col_v() { # col_v <out> <used> <ok> <warn> <danger>
+    local u="$2"
+    if (( u >= DANGER )); then printf -v "$1" '%s' "$5"
+    elif (( u >= WARN )); then printf -v "$1" '%s' "$4"
+    else printf -v "$1" '%s' "$3"; fi
+  }
+  jwin_v() { # jwin_v <out> <label> <left> <color> <resets> <show> <pct>
+    local _dl="$2" _el _ec _er _nl _bs="false" _bp="false"
+    [ "$_dl" = "7d" ] && _dl="1w"
+    jesc_v _el "$_dl"; jnum_v _nl "$3" -1; jesc_v _ec "$4"; jesc_v _er "$5"
+    [ "$6" = 1 ] && _bs="true"; [ "$7" = 1 ] && _bp="true"
+    printf -v "$1" '{"label":"%s","left":%s,"color":"%s","resets":"%s","show":%s,"pct":%s}' \
+      "$_el" "$_nl" "$_ec" "$_er" "$_bs" "$_bp"
   }
 
   S5=0; [ "$C5" = 1 ] && [ "$REM5" -ge 0 ] && S5=1
@@ -535,34 +571,57 @@ if [ "${1:-}" = "--json" ]; then
   G1=0; gm_window_enabled 1 && [ "$GM_R1" -ge 0 ] && G1=1
   G2=0; gm_window_enabled 2 && [ "$GM_R2" -ge 0 ] && G2=1
 
-  CL_WINS="$(jwin "5h" "$REM5" "$(clcol "$P5")" "$(remain "$R5")" "$S5" "$C5P"),"
-  CL_WINS="$CL_WINS$(jwin "1w" "$REM7" "$(clcol "$P7")" "$(remain "$R7")" "$S7" "$C7P")"
+  CL_T5=""; [ -n "$R5" ] && CL_T5="$(remain "$R5")"
+  CL_T7=""; [ -n "$R7" ] && CL_T7="$(remain "$R7")"
+  col_v _c5c "$P5" "$CL_OK" "$CL_WARN" "$CL_DANGER"
+  col_v _c7c "$P7" "$CL_OK" "$CL_WARN" "$CL_DANGER"
+  jwin_v _cw1 "5h" "$REM5" "$_c5c" "$CL_T5" "$S5" "$C5P"
+  jwin_v _cw2 "1w" "$REM7" "$_c7c" "$CL_T7" "$S7" "$C7P"
+  CL_WINS="$_cw1,$_cw2"
 
-  # Codex の枠は 1 個のこともある（契約状態で変わる）。空の枠は出さない。
   CX_WINS=""
-  [ -n "$CX_L1" ] && CX_WINS="$(jwin "$CX_L1" "$CX_R1" "$(cxcol "$CX_U1")" "$CX_T1" "$X1" "$(cx_window_percentage 1)")"
-  [ -n "$CX_L2" ] && CX_WINS="${CX_WINS:+$CX_WINS,}$(jwin "$CX_L2" "$CX_R2" "$(cxcol "$CX_U2")" "$CX_T2" "$X2" "$(cx_window_percentage 2)")"
+  if [ -n "$CX_L1" ]; then
+    col_v _x1c "$CX_U1" "$CX_OK" "$CX_WARN" "$CX_DANGER"
+    _xp1="$CX5P"; [ "$CX_L1" = "7d" ] && [ -z "$CX_L2" ] && _xp1="$CX7P"
+    jwin_v CX_WINS "$CX_L1" "$CX_R1" "$_x1c" "$CX_T1" "$X1" "$_xp1"
+  fi
+  if [ -n "$CX_L2" ]; then
+    col_v _x2c "$CX_U2" "$CX_OK" "$CX_WARN" "$CX_DANGER"
+    jwin_v _xw2 "$CX_L2" "$CX_R2" "$_x2c" "$CX_T2" "$X2" "$CX7P"
+    CX_WINS="${CX_WINS:+$CX_WINS,}$_xw2"
+  fi
 
-  # Gemini の枠
   GM_WINS=""
-  [ -n "$GM_L1" ] && GM_WINS="$(jwin "$GM_L1" "$GM_R1" "$(gmcol "$GM_U1")" "$GM_T1" "$G1" "$(gm_window_percentage 1)")"
-  [ -n "$GM_L2" ] && GM_WINS="${GM_WINS:+$GM_WINS,}$(jwin "$GM_L2" "$GM_R2" "$(gmcol "$GM_U2")" "$GM_T2" "$G2" "$(gm_window_percentage 2)")"
+  if [ -n "$GM_L1" ]; then
+    col_v _g1c "$GM_U1" "$GM_OK" "$GM_WARN" "$GM_DANGER"
+    _gp1="$GM5P"; [ "$GM_L1" = "7d" ] && [ -z "$GM_L2" ] && _gp1="$GM7P"
+    jwin_v GM_WINS "$GM_L1" "$GM_R1" "$_g1c" "$GM_T1" "$G1" "$_gp1"
+  fi
+  if [ -n "$GM_L2" ]; then
+    col_v _g2c "$GM_U2" "$GM_OK" "$GM_WARN" "$GM_DANGER"
+    jwin_v _gw2 "$GM_L2" "$GM_R2" "$_g2c" "$GM_T2" "$G2" "$GM7P"
+    GM_WINS="${GM_WINS:+$GM_WINS,}$_gw2"
+  fi
 
-  printf '{"version":"%s","update":{"available":%s,"latest":"%s"},"updated":"%s",' \
-    "$(jesc "$VERSION")" "$(jbool "$UPDATE_AVAILABLE")" "$(jesc "$LATEST_VERSION")" "$(date '+%H:%M:%S')"
-  printf '"settings":{"claude_on":%s,"c5":%s,"c5p":%s,"c7":%s,"c7p":%s,' \
-    "$(jnum "$CL_ON")" "$(jnum "$C5")" "$(jnum "$C5P")" "$(jnum "$C7")" "$(jnum "$C7P")"
-  printf '"codex_on":%s,"cx5":%s,"cx5p":%s,"cx7":%s,"cx7p":%s,' \
-    "$(jnum "$CX_ON")" "$(jnum "$CX5")" "$(jnum "$CX5P")" "$(jnum "$CX7")" "$(jnum "$CX7P")"
-  printf '"gemini_on":%s,"gm5":%s,"gm5p":%s,"gm7":%s,"gm7p":%s,"iv":%s,"cmp":%s},' \
-    "$(jnum "$GM_ON")" "$(jnum "$GM5")" "$(jnum "$GM5P")" "$(jnum "$GM7")" "$(jnum "$GM7P")" \
-    "$(jnum "$IV" 3)" "$(jnum "$CMP")"
-  printf '"services":[{"name":"Claude","on":%s,"error":"%s","color":"%s","credits":"","windows":[%s]},' \
-    "$(jbool "$CL_ACTIVE")" "$(jesc "$CL_ERR")" "$(jesc "$CL_OK")" "$CL_WINS"
-  printf '{"name":"Codex","on":%s,"error":"%s","color":"%s","credits":"%s","windows":[%s]},' \
-    "$(jbool "$CX_ACTIVE")" "$(jesc "$CX_ERR")" "$(jesc "$CX_OK")" "$(jesc "$CX_CREDITS")" "$CX_WINS"
-  printf '{"name":"Gemini","on":%s,"error":"%s","color":"%s","credits":"","windows":[%s]}]}\n' \
-    "$(jbool "$GM_ACTIVE")" "$(jesc "$GM_ERR")" "$(jesc "$GM_OK")" "$GM_WINS"
+  jesc_v _ev "$VERSION"; jesc_v _el "$LATEST_VERSION"
+  jesc_v _ecle "$CL_ERR"; jesc_v _ecxe "$CX_ERR"; jesc_v _ecxc "$CX_CREDITS"; jesc_v _egme "$GM_ERR"
+  _bup="false"; [ "$UPDATE_AVAILABLE" = 1 ] && _bup="true"
+  _bcl="false"; [ "$CL_ACTIVE" = 1 ] && _bcl="true"
+  _bcx="false"; [ "$CX_ACTIVE" = 1 ] && _bcx="true"
+  _bgm="false"; [ "$GM_ACTIVE" = 1 ] && _bgm="true"
+  jnum_v _ncl "$CL_ON"; jnum_v _nc5 "$C5"; jnum_v _nc5p "$C5P"; jnum_v _nc7 "$C7"; jnum_v _nc7p "$C7P"
+  jnum_v _ncx "$CX_ON"; jnum_v _ncx5 "$CX5"; jnum_v _ncx5p "$CX5P"; jnum_v _ncx7 "$CX7"; jnum_v _ncx7p "$CX7P"
+  jnum_v _ngm "$GM_ON"; jnum_v _ngm5 "$GM5"; jnum_v _ngm5p "$GM5P"; jnum_v _ngm7 "$GM7"; jnum_v _ngm7p "$GM7P"
+  jnum_v _niv "$IV" 3; jnum_v _ncmp "$CMP"
+
+  printf '{"version":"%s","update":{"available":%s,"latest":"%s"},"updated":"%s","settings":{"claude_on":%s,"c5":%s,"c5p":%s,"c7":%s,"c7p":%s,"codex_on":%s,"cx5":%s,"cx5p":%s,"cx7":%s,"cx7p":%s,"gemini_on":%s,"gm5":%s,"gm5p":%s,"gm7":%s,"gm7p":%s,"iv":%s,"cmp":%s},"services":[{"name":"Claude","on":%s,"error":"%s","color":"%s","credits":"","windows":[%s]},{"name":"Codex","on":%s,"error":"%s","color":"%s","credits":"%s","windows":[%s]},{"name":"Gemini","on":%s,"error":"%s","color":"%s","credits":"","windows":[%s]}]}\n' \
+    "$_ev" "$_bup" "$_el" "$(date '+%H:%M:%S')" \
+    "$_ncl" "$_nc5" "$_nc5p" "$_nc7" "$_nc7p" \
+    "$_ncx" "$_ncx5" "$_ncx5p" "$_ncx7" "$_ncx7p" \
+    "$_ngm" "$_ngm5" "$_ngm5p" "$_ngm7" "$_ngm7p" "$_niv" "$_ncmp" \
+    "$_bcl" "$_ecle" "$CL_OK" "$CL_WINS" \
+    "$_bcx" "$_ecxe" "$CX_OK" "$_ecxc" "$CX_WINS" \
+    "$_bgm" "$_egme" "$GM_OK" "$GM_WINS"
   exit 0
 fi
 

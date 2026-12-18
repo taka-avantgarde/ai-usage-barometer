@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # <xbar.title>Gemini Usage Barometer</xbar.title>
-# <xbar.version>v0.10.4</xbar.version>
+# <xbar.version>v0.10.5</xbar.version>
 # <xbar.author>Takayuki Miyano / Atlas Associates Inc.</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>Shows Gemini usage limits for Antigravity in the macOS menu bar.</xbar.desc>
@@ -11,8 +11,9 @@
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 set -u
+umask 077
 
-VERSION="0.10.4"
+VERSION="0.10.5"
 WARN="${WARN:-70}"
 DANGER="${DANGER:-90}"
 OK_COLOR="${OK_COLOR:-#158F6A}"
@@ -74,12 +75,19 @@ case "${1:-}" in
 esac
 
 clamp_percent() {
-  awk -v n="${1:-0}" 'BEGIN { if (n < 0) n=0; if (n > 100) n=100; printf "%d", n+0.5 }'
+  local raw="${1:-0}"
+  if [[ "$raw" =~ ^[0-9]+$ ]]; then
+    (( raw > 100 )) && raw=100
+    printf '%d' "$raw"
+    return
+  fi
+  awk -v n="$raw" 'BEGIN { if (n < 0) n=0; if (n > 100) n=100; printf "%d", n+0.5 }'
 }
 
 color_for() {
-  local used
-  used="$(clamp_percent "$1")"
+  local used="$1"
+  [[ "$used" =~ ^[0-9]+$ ]] || used="$(clamp_percent "$used")"
+  (( used > 100 )) && used=100
   if (( used >= DANGER )); then
     printf '%s' "$DANGER_COLOR"
   elif (( used >= WARN )); then
@@ -96,12 +104,14 @@ repeat_char() {
 }
 
 usage_bar() {
-  local used width remaining spent
-  used="$(clamp_percent "$1")"
-  width="$2"
+  local used="$1" width="$2" remaining spent out="" i
+  [[ "$used" =~ ^[0-9]+$ ]] || used="$(clamp_percent "$used")"
+  (( used > 100 )) && used=100
   remaining=$(( ((100 - used) * width + 50) / 100 ))
   spent=$(( width - remaining ))
-  printf '%s%s' "$(repeat_char "$FILL" "$remaining")" "$(repeat_char "$EMPTY" "$spent")"
+  for ((i=0; i<remaining; i++)); do out+="$FILL"; done
+  for ((i=0; i<spent; i++)); do out+="$EMPTY"; done
+  printf '%s' "$out"
 }
 
 format_reset() {
@@ -110,7 +120,7 @@ format_reset() {
     printf ''
     return
   fi
-  now="$(now_epoch)"
+  now="${NOW:-$(now_epoch)}"
   delta=$(( ts - now ))
   if (( delta <= 0 )); then
     printf ''

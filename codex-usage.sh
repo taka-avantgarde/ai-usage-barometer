@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # <xbar.title>Codex Usage Barometer</xbar.title>
-# <xbar.version>v0.10.4</xbar.version>
+# <xbar.version>v0.10.5</xbar.version>
 # <xbar.author>Takayuki Miyano / Atlas Associates Inc.</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>Shows Codex primary and secondary usage limits in the macOS menu bar.</xbar.desc>
@@ -11,8 +11,9 @@
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 set -u
+umask 077
 
-VERSION="0.10.4"
+VERSION="0.10.5"
 REPO="${REPO:-taka-avantgarde/codex-usage-barometer}"
 UPDATE_CHECK="${UPDATE_CHECK:-1}"
 UPDATE_INTERVAL="${UPDATE_INTERVAL:-86400}"
@@ -81,12 +82,19 @@ now_epoch() {
 }
 
 clamp_percent() {
-  awk -v n="${1:-0}" 'BEGIN { if (n < 0) n=0; if (n > 100) n=100; printf "%d", n+0.5 }'
+  local raw="${1:-0}"
+  if [[ "$raw" =~ ^[0-9]+$ ]]; then
+    (( raw > 100 )) && raw=100
+    printf '%d' "$raw"
+    return
+  fi
+  awk -v n="$raw" 'BEGIN { if (n < 0) n=0; if (n > 100) n=100; printf "%d", n+0.5 }'
 }
 
 color_for() {
-  local used
-  used="$(clamp_percent "$1")"
+  local used="$1"
+  [[ "$used" =~ ^[0-9]+$ ]] || used="$(clamp_percent "$used")"
+  (( used > 100 )) && used=100
   if (( used >= DANGER )); then
     printf '%s' "$DANGER_COLOR"
   elif (( used >= WARN )); then
@@ -103,12 +111,14 @@ repeat_char() {
 }
 
 usage_bar() {
-  local used width remaining spent
-  used="$(clamp_percent "$1")"
-  width="$2"
+  local used="$1" width="$2" remaining spent out="" i
+  [[ "$used" =~ ^[0-9]+$ ]] || used="$(clamp_percent "$used")"
+  (( used > 100 )) && used=100
   remaining=$(( ((100 - used) * width + 50) / 100 ))
   spent=$(( width - remaining ))
-  printf '%s%s' "$(repeat_char "$FILL" "$remaining")" "$(repeat_char "$EMPTY" "$spent")"
+  for ((i=0; i<remaining; i++)); do out+="$FILL"; done
+  for ((i=0; i<spent; i++)); do out+="$EMPTY"; done
+  printf '%s' "$out"
 }
 
 window_label() {
@@ -522,15 +532,36 @@ if [[ -z "$DATA" ]]; then
   exit 0
 fi
 
-P_USED="$(jq -r '.primary.used_percent // 0' <<< "$DATA")"
-S_USED="$(jq -r '.secondary.used_percent // 0' <<< "$DATA")"
-P_MIN="$(jq -r '.primary.window_minutes // empty | floor' <<< "$DATA")"
-S_MIN="$(jq -r '.secondary.window_minutes // empty | floor' <<< "$DATA")"
-P_RESET="$(jq -r '.primary.resets_at // empty | floor' <<< "$DATA")"
-S_RESET="$(jq -r '.secondary.resets_at // empty | floor' <<< "$DATA")"
-SOURCE="$(jq -r '.source // "unknown"' <<< "$DATA")"
-PLAN="$(jq -r '.plan_type // empty' <<< "$DATA")"
-FETCHED="$(jq -r '.fetched_at // 0 | floor' <<< "$DATA")"
+{
+  IFS= read -r P_USED
+  IFS= read -r S_USED
+  IFS= read -r P_MIN
+  IFS= read -r S_MIN
+  IFS= read -r P_RESET
+  IFS= read -r S_RESET
+  IFS= read -r SOURCE
+  IFS= read -r PLAN
+  IFS= read -r FETCHED
+  IFS= read -r HAS_SEC
+  IFS= read -r CREDITS_BALANCE
+  IFS= read -r CREDITS_UNLIMITED
+  IFS= read -r INDIVIDUAL_REMAINING
+} < <(jq -r '
+  (.primary.used_percent // 0),
+  (.secondary.used_percent // 0),
+  (if .primary.window_minutes != null then (.primary.window_minutes | floor) else "" end),
+  (if .secondary.window_minutes != null then (.secondary.window_minutes | floor) else "" end),
+  (if .primary.resets_at != null then (.primary.resets_at | floor) else "" end),
+  (if .secondary.resets_at != null then (.secondary.resets_at | floor) else "" end),
+  (.source // "unknown"),
+  (.plan_type // ""),
+  ((.fetched_at // 0) | floor),
+  (.secondary != null),
+  (.credits.balance // ""),
+  (.credits.unlimited // false),
+  (.individual_limit.remaining_percent // "")
+' <<< "$DATA")
+NOW="$(now_epoch)"
 P_USED_I="$(clamp_percent "$P_USED")"
 S_USED_I="$(clamp_percent "$S_USED")"
 WORST="$P_USED_I"; (( S_USED_I > WORST )) && WORST="$S_USED_I"
@@ -541,7 +572,7 @@ P_BAR="$(usage_bar "$P_USED_I" "$MBAR_W")"
 S_BAR="$(usage_bar "$S_USED_I" "$MBAR_W")"
 
 TITLE="${P_LABEL} ${P_BAR}"
-if [[ "$(jq -r '.secondary != null' <<< "$DATA")" == "true" ]]; then
+if [[ "$HAS_SEC" == "true" ]]; then
   TITLE+=" ${S_LABEL} ${S_BAR}"
 fi
 [[ "$SOURCE" == "rollout" || "$SOURCE" == "cache" ]] && TITLE+=" ·"
@@ -555,20 +586,17 @@ echo "---"
 echo "$P_LABEL   $(usage_bar "$P_USED_I" "$DROP_W")   ${P_USED_I}% used | color=$(color_for "$P_USED_I") font=Menlo"
 echo "     $((100-P_USED_I))% left · resets in $(format_reset "$P_RESET") | color=$MUTED_COLOR font=Menlo size=11"
 
-if [[ "$(jq -r '.secondary != null' <<< "$DATA")" == "true" ]]; then
+if [[ "$HAS_SEC" == "true" ]]; then
   echo "$S_LABEL   $(usage_bar "$S_USED_I" "$DROP_W")   ${S_USED_I}% used | color=$(color_for "$S_USED_I") font=Menlo"
   echo "     $((100-S_USED_I))% left · resets in $(format_reset "$S_RESET") | color=$MUTED_COLOR font=Menlo size=11"
 fi
 
-CREDITS_BALANCE="$(jq -r '.credits.balance // empty' <<< "$DATA")"
-CREDITS_UNLIMITED="$(jq -r '.credits.unlimited // false' <<< "$DATA")"
 if [[ "$CREDITS_UNLIMITED" == "true" ]]; then
   echo "Credits: unlimited"
 elif [[ -n "$CREDITS_BALANCE" ]]; then
   echo "Credits: $CREDITS_BALANCE"
 fi
 
-INDIVIDUAL_REMAINING="$(jq -r '.individual_limit.remaining_percent // empty' <<< "$DATA")"
 if [[ -n "$INDIVIDUAL_REMAINING" ]]; then
   echo "Spend control: ${INDIVIDUAL_REMAINING}% remaining"
 fi

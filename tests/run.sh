@@ -133,7 +133,7 @@ assert_spec_line "$SPEC" "#666666" "  │  "
 assert_spec_line "$SPEC" "#4F7FA8" "7d ███░░"
 grep -q '^5h  .*1% used.*color=#B54F02' <<< "$OUT"
 grep -q '^7d  .*97% used.*color=#FF7045' <<< "$OUT"
-grep -q '^Version v0.10.4' <<< "$OUT"
+grep -q '^Version v0.10.5' <<< "$OUT"
 
 # No official Claude data: omit Claude from the macOS header while keeping its
 # setup guidance inside the dropdown. Do not show a misleading warning gauge.
@@ -392,6 +392,22 @@ grep -q '^7d   ███████░░░   34% used' <<< "$CODEX_LIVE_OUT"
 JSON_OUT="$(HOME="$TMP/home" CODEX_HELPER="$ROOT/tests/fixtures/codex-helper.sh" GEMINI_HELPER="$ROOT/tests/fixtures/gemini-helper.sh" "$ROOT/claude-codex.60s.sh" --json)"
 jq -e '.services | map(.name) == ["Claude", "Codex", "Gemini"]' <<< "$JSON_OUT" >/dev/null
 jq -e '.services[] | select(.name == "Gemini") | .windows[0].label == "5h" and .windows[0].color == "#158F6A"' <<< "$JSON_OUT" >/dev/null
+
+# Security regression: 0600 file permissions (umask 077), settings.html CSP, and hostile CRLF/quote JSON safety
+grep -q 'http-equiv="Content-Security-Policy"' "$ROOT/settings.html"
+grep -q 'rel="noopener noreferrer"' "$ROOT/settings.html"
+PERM_HOME="$TMP/perm-home"
+HOME="$PERM_HOME" "$ROOT/claude-codex.60s.sh" --set gemini_on 1 >/dev/null
+[[ "$(stat -f '%Lp' "$PERM_HOME/.cache/claude-codex-bar/gemini_on")" == "600" ]]
+
+cat > "$TMP/hostile-codex.sh" <<'HOSTILE'
+#!/usr/bin/env bash
+printf 'Codex 5h ████░\r\n---\r\n5h  ████████░░  20%% used\r\n    80%% left · resets in 1h "soon"\\now\r\nCredits: $12.50 "promo"\r\n'
+HOSTILE
+chmod +x "$TMP/hostile-codex.sh"
+HOME="$PERM_HOME" "$ROOT/claude-codex.60s.sh" --set codex_on 1 >/dev/null
+HOSTILE_JSON="$(HOME="$PERM_HOME" CODEX_HELPER="$TMP/hostile-codex.sh" GEMINI_HELPER="$ROOT/tests/fixtures/gemini-helper.sh" "$ROOT/claude-codex.60s.sh" --json)"
+jq -e '.services[] | select(.name == "Codex") | (.credits | contains("\"promo\"")) and (.windows[0].resets | contains("\"soon\""))' <<< "$HOSTILE_JSON" >/dev/null
 
 # Documentation: one-line installer first, all services named in every
 # README language, the English-only UI explained, and no claim that Warming up

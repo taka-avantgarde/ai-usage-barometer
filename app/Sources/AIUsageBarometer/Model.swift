@@ -105,7 +105,9 @@ enum Settings {
         } else {
             try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)
         }
-        try? (value + "\n").write(to: URL(fileURLWithPath: dir + "/" + key),
+        let filePath = dir + "/" + key
+        try? (value + "\n").write(to: URL(fileURLWithPath: filePath),
                                   atomically: true, encoding: .utf8)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: filePath)
     }
 }

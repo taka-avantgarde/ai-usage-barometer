@@ -58,6 +58,7 @@ echo "✔ $DEST"
 VER=$(defaults read "$DEST/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "latest")
 mkdir -p "$HOME/.cache/claude-codex-bar" 2>/dev/null || true
 chmod 700 "$HOME/.cache/claude-codex-bar" 2>/dev/null || true
+chmod 600 "$HOME/.cache/claude-codex-bar"/* 2>/dev/null || true
 TMP_VER="$HOME/.cache/claude-codex-bar/auto_updated_version.tmp.$$"
 if printf 'v%s\n' "${VER#v}" > "$TMP_VER" 2>/dev/null; then
   chmod 600 "$TMP_VER" 2>/dev/null || true

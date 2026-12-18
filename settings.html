@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AI Usage Barometer — Display Settings</title>
   <style>
@@ -286,7 +287,7 @@
   <div id="update" class="update">
     <div id="update-title" class="update-title"></div>
     <div class="update-actions">
-      <a href="https://github.com/taka-avantgarde/ai-usage-barometer/releases/latest" target="_blank">Notes</a>
+      <a href="https://github.com/taka-avantgarde/ai-usage-barometer/releases/latest" target="_blank" rel="noopener noreferrer">Notes</a>
       <button id="install-update" type="button">Update</button>
     </div>
   </div>
