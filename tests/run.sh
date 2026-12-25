@@ -133,7 +133,7 @@ assert_spec_line "$SPEC" "#666666" "  │  "
 assert_spec_line "$SPEC" "#4F7FA8" "7d ███░░"
 grep -q '^5h  .*1% used.*color=#B54F02' <<< "$OUT"
 grep -q '^7d  .*97% used.*color=#FF7045' <<< "$OUT"
-grep -q '^Version v0.10.6' <<< "$OUT"
+grep -q '^Version v0.10.7' <<< "$OUT"
 
 # No official Claude data: omit Claude from the macOS header while keeping its
 # setup guidance inside the dropdown. Do not show a misleading warning gauge.
@@ -426,6 +426,13 @@ jq -e '(.update.latest == "" or (.update.latest | test("^v?[0-9]+\\.[0-9]+\\.[0-
 # 3. Direct JSON fast-path with real gemini-usage.sh (skips second Python formatter)
 FAST_GM_JSON="$(HOME="$PERM_HOME" GEMINI_USAGE_TEST_JSON="$TMP/gemini-quota-summary.json" CODEX_HELPER="$ROOT/tests/fixtures/codex-helper.sh" GEMINI_HELPER="$ROOT/gemini-usage.sh" "$ROOT/claude-codex.60s.sh" --json)"
 jq -e '.services[] | select(.name == "Gemini") | ([.windows[].label] == ["5h", "1w"]) and ([.windows[].left] == [96, 84]) and (.windows[0].resets | length > 0) and (.windows[1].resets | length > 0)' <<< "$FAST_GM_JSON" >/dev/null
+
+# 4. Deterministic relaunch handshake & stuck auto_updated_version cohort recovery (v0.10.7)
+grep -q '/usr/bin/pgrep -x AIUsageBarometer' "$ROOT/install-app.sh"
+printf 'v0.10.6\n' > "$PERM_HOME/.cache/claude-codex-bar/auto_updated_version"
+printf 'v0.10.8\n' > "$PERM_HOME/.cache/claude-codex-bar/latest_release"
+COHORT_JSON="$(HOME="$PERM_HOME" AI_USAGE_UPDATE_CHECK=1 CODEX_HELPER="$TMP/hostile-codex.sh" GEMINI_HELPER="$ROOT/tests/fixtures/gemini-helper.sh" "$ROOT/claude-codex.60s.sh" --json)"
+jq -e '.update.available == true and .update.latest == "v0.10.8"' <<< "$COHORT_JSON" >/dev/null
 
 # Documentation: one-line installer first, all services named in every
 # README language, the English-only UI explained, and no claim that Warming up

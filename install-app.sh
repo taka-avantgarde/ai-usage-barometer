@@ -53,6 +53,7 @@ echo "  （署名・Apple 公証・Team ID 検証済み）"
 
 rm -rf "$DEST"
 mv "$STAGE" "$DEST"
+[ "$DEST" = "/Applications/$NAME.app" ] && rm -rf "$HOME/Applications/$NAME.app" 2>/dev/null || true
 rm -f "$HOME/SwiftBar/claude-codex.60s.sh" "$HOME/SwiftBar/ai-usage.60s.sh" "$HOME/SwiftBar/claude-usage.60s.sh" 2>/dev/null || true
 rm -rf "$HOME/SwiftBar/.ai-usage-barometer" 2>/dev/null || true
 rm -f "$HOME/.cache/claude-codex-bar/latest_release" 2>/dev/null || true
@@ -75,7 +76,17 @@ if printf 'v%s\n' "$RAW_VER" > "$TMP_VER" 2>/dev/null; then
   mv -f "$TMP_VER" "$HOME/.cache/claude-codex-bar/auto_updated_version" 2>/dev/null || rm -f "$TMP_VER" 2>/dev/null || true
 fi
 ( osascript -e "display notification \"Updated to v${RAW_VER} — Claude, Codex & Gemini (5h & 1w) native app ready.\" with title \"AI Usage Barometer\"" 2>/dev/null || true ) >/dev/null 2>&1 &
-nohup /bin/sh -c 'sleep 0.4; killall AIUsageBarometer 2>/dev/null || true; sleep 0.5; open "/Applications/AI Usage Barometer.app"' >/dev/null 2>&1 </dev/null &
+nohup /bin/sh -c '
+  sleep 0.4
+  /usr/bin/killall AIUsageBarometer 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    /usr/bin/pgrep -x AIUsageBarometer >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  /usr/bin/pgrep -x AIUsageBarometer >/dev/null 2>&1 && /usr/bin/killall -9 AIUsageBarometer 2>/dev/null || true
+  sleep 0.2
+  /usr/bin/open "/Applications/AI Usage Barometer.app"
+' >/dev/null 2>&1 </dev/null &
 echo
 echo "右クリックで設定（表示するサービス／％／置き場所）。"
 echo "置き場所は メニューバー・Dockアイコン・フローティングバー から選べます。"

@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isRefreshing = false
     var pendingForceRefresh = false
     var isUpdating = false
+    var attemptedUpdateVersion = ""
 
     func applicationDidFinishLaunching(_ note: Notification) {
         floatPanel = FloatPanel()
@@ -53,8 +54,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                        name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(updateFloatVisibility),
                        name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        wc.addObserver(self, selector: #selector(handleWake),
+                       name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    @objc func handleWake() {
+        refresh()
     }
 
     @objc func screensChanged() {
@@ -190,7 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let u = u {
             update = u.update.available
             latestVersion = u.update.latest
-            if update && !latestVersion.isEmpty && Self.semverIsNewer(latestVersion, than: u.version) && !isUpdating && Settings.read("auto_updated_version", "") != latestVersion {
+            if update && !latestVersion.isEmpty && Self.semverIsNewer(latestVersion, than: u.version) && !isUpdating && attemptedUpdateVersion != latestVersion {
+                attemptedUpdateVersion = latestVersion
                 post(title: "AI Usage Barometer " + latestVersion, body: "Updating automatically in the background…")
                 installUpdate()
             }

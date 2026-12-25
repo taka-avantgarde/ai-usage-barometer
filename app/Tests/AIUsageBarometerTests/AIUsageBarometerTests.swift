@@ -4,6 +4,7 @@ import AppKit
 
 final class AIUsageBarometerTests: XCTestCase {
     func testSemverIsNewer() {
+        XCTAssertTrue(AppDelegate.semverIsNewer("v0.10.7", than: "v0.10.6"))
         XCTAssertTrue(AppDelegate.semverIsNewer("v0.10.6", than: "v0.10.5"))
         XCTAssertTrue(AppDelegate.semverIsNewer("0.11.0", than: "v0.10.9"))
         XCTAssertTrue(AppDelegate.semverIsNewer("v1.0.0", than: "0.99.99"))

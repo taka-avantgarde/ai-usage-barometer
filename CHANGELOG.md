@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.7 — 2026-12-25
+
+- Roll out universal auto-update recovery (`v0.10.7`) to unblock all existing `v0.7.x`–`v0.10.6` users, including cohorts that cached `auto_updated_version = v0.10.6` before commit `be8a2de` fixed `/usr/sbin/spctl` under minimal `PATH`.
+- Replace fixed relaunch delay in `install-app.sh` with a deterministic PID-exit handshake (`/usr/bin/killall`, `/usr/bin/pgrep`, `/usr/bin/open`) and remove any shadowing `$HOME/Applications/AI Usage Barometer.app` duplicate on upgrade.
+- Switch `AppDelegate` update deduplication to in-memory `attemptedUpdateVersion` (preventing stale on-disk markers from permanently stalling older running bundles) and trigger immediate refresh & update checks on macOS wake (`NSWorkspace.didWakeNotification`).
+- Scope `.github/workflows/verify.yml` `push` trigger to `main` (preserving unrestricted `pull_request`) to eliminate competing tag/main macOS arm64 runner contention.
+
 ## 0.10.6 — 2026-12-25
 
 - Enforce fail-closed Developer ID signature, Apple notarization (`spctl`), and `TeamIdentifier=NCPKFUCRCS` verification in `install-app.sh`, removing the legacy unsigned quarantine-removal fallback.
