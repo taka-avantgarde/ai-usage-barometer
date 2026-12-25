@@ -6,7 +6,7 @@
 # part is capacity left, the dotted tail is what has been spent.
 #
 # <xbar.title>AI Usage Barometer</xbar.title>
-# <xbar.version>v0.10.5</xbar.version>
+# <xbar.version>v0.10.6</xbar.version>
 # <xbar.author>Takayuki Miyano</xbar.author>
 # <xbar.author.github>taka-avantgarde</xbar.author.github>
 # <xbar.desc>One menu-bar item for Claude, Codex and Gemini usage, with per-window toggles.</xbar.desc>
@@ -19,7 +19,7 @@
 #
 # License: MIT
 #
-VERSION="v0.10.5"
+VERSION="v0.10.6"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 umask 077
 FORCE_REFRESH=0
@@ -194,6 +194,9 @@ semver_is_newer() {
       exit 1
     }'
 }
+is_valid_semver() {
+  [[ "${1:-}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
 latest_release_version() {
   local file="$CFG/latest_release" now mtime=0 latest="" ttl=900 enabled="${AI_USAGE_UPDATE_CHECK:-}"
   [ -z "$enabled" ] && { [ -n "${SWIFTBAR_PLUGIN_PATH:-}" ] || [ "${AIBAR_NATIVE_APP:-0}" = 1 ]; } && enabled=1
@@ -202,12 +205,16 @@ latest_release_version() {
   now=$(date +%s)
   if [ -f "$file" ]; then
     mtime=$(stat -f %m "$file" 2>/dev/null || stat -c %Y "$file" 2>/dev/null || echo 0)
-    if [ $((now-mtime)) -lt "$ttl" ]; then read -r latest < "$file" 2>/dev/null; fi
+    if [ $((now-mtime)) -lt "$ttl" ]; then
+      read -r latest < "$file" 2>/dev/null
+      is_valid_semver "$latest" || latest=""
+    fi
   fi
   if [ -z "$latest" ]; then
     latest=$(jpick "$(curl -fsSL --connect-timeout 3 --max-time 6 \
       -H 'Accept: application/vnd.github+json' \
       https://api.github.com/repos/taka-avantgarde/ai-usage-barometer/releases/latest 2>/dev/null)" tag_name)
+    is_valid_semver "$latest" || latest=""
     [ -n "$latest" ] && { tmpf="$file.tmp.$$"; printf '%s\n' "$latest" > "$tmpf" && chmod 600 "$tmpf" 2>/dev/null && mv -f "$tmpf" "$file"; }
   fi
   [ -n "$latest" ] && printf '%s\n' "$latest"
@@ -473,42 +480,94 @@ cx_window_percentage() {
   esac
 }
 
-# ── Gemini（ヘルパーの出力を解析：フォークゼロの Bash 正規表現）──
+# ── Gemini（ヘルパーの出力を解析：--json 時は JSON 直接解析で2回目 python3 を回避）──
+fmt_epoch_rem_v() {
+  local _o="$1" ts="${2:-0}" d
+  case "$ts" in ''|0|null|*[!0-9]*) printf -v "$_o" '%s' ""; return ;; esac
+  d=$(( ts - NOW ))
+  if (( d <= 0 )); then printf -v "$_o" '%s' ""; return; fi
+  if (( d >= 86400 )); then printf -v "$_o" '%dd %dh' $((d/86400)) $(((d%86400)/3600))
+  elif (( d >= 3600 )); then printf -v "$_o" '%dh %02dm' $((d/3600)) $(((d%3600)/60))
+  else printf -v "$_o" '%dm' $((d/60)); fi
+}
+RE_GM_POBJ='"primary"[[:space:]]*:[[:space:]]*\{([^}]*)\}'
+RE_GM_SOBJ='"secondary"[[:space:]]*:[[:space:]]*\{([^}]*)\}'
+RE_GM_LBL='"label"[[:space:]]*:[[:space:]]*"([^"]+)"'
+RE_GM_USED='"used_percent"[[:space:]]*:[[:space:]]*([0-9]+)'
+RE_GM_RST='"resets_at"[[:space:]]*:[[:space:]]*([0-9]+)'
 GM_L1=""; GM_U1=-1; GM_T1=""; GM_L2=""; GM_U2=-1; GM_T2=""; GM_PLAN=""; GM_ERR=""
 if [ "$GM_ACTIVE" = 1 ]; then
   if [ -x "$GEMINI_HELPER" ]; then
-    GM_OUT=$("$GEMINI_HELPER" 2>/dev/null || true)
-    n=0; expect=""; in_body=0
-    while IFS= read -r line; do
-      line="${line%$'\r'}"
-      if [ "$in_body" = 0 ]; then
-        [ "$line" = "---" ] && in_body=1
-        continue
-      fi
-      p="${line%%|*}"
-      if [[ "$p" =~ $RE_GM_WIN ]]; then
-        lbl="${BASH_REMATCH[1]}"; usd="${BASH_REMATCH[2]}"
-        n=$((n+1))
-        if [ $n = 1 ]; then GM_L1="$lbl"; GM_U1="$usd"; expect=1
-        elif [ $n = 2 ]; then GM_L2="$lbl"; GM_U2="$usd"; expect=2; fi
-        continue
-      fi
-      if [ -n "$expect" ] && [[ "$p" =~ $RE_RST ]]; then
-        rst="${BASH_REMATCH[1]}"
-        rst="${rst%"${rst##*[![:space:]]}"}"
-        if [ -n "$rst" ]; then
-          [ "$expect" = 1 ] && GM_T1="$rst"; [ "$expect" = 2 ] && GM_T2="$rst"
-          expect=""; continue
+    if [ "${1:-}" = "--json" ]; then
+      GM_OUT=$("$GEMINI_HELPER" --json 2>/dev/null || true)
+    else
+      GM_OUT=$("$GEMINI_HELPER" 2>/dev/null || true)
+    fi
+    case "$GM_OUT" in
+      \{*)
+        if [[ "$GM_OUT" == *'"error"'* ]]; then
+          GM_ERR="$T_GMWAIT"
+        else
+          n=0
+          if [[ "$GM_OUT" =~ $RE_GM_POBJ ]]; then
+            _obj="${BASH_REMATCH[1]}"
+            _lbl="5h"; [[ "$_obj" =~ $RE_GM_LBL ]] && _lbl="${BASH_REMATCH[1]}"
+            [ "$_lbl" = "7d" ] && _lbl="1w"
+            _usd=0; [[ "$_obj" =~ $RE_GM_USED ]] && _usd="${BASH_REMATCH[1]}"
+            _rts=0; [[ "$_obj" =~ $RE_GM_RST ]] && _rts="${BASH_REMATCH[1]}"
+            n=$((n+1))
+            GM_L1="$_lbl"; GM_U1="$_usd"; fmt_epoch_rem_v GM_T1 "$_rts"
+          fi
+          if [[ "$GM_OUT" =~ $RE_GM_SOBJ ]]; then
+            _obj="${BASH_REMATCH[1]}"
+            _lbl="1w"; [[ "$_obj" =~ $RE_GM_LBL ]] && _lbl="${BASH_REMATCH[1]}"
+            [ "$_lbl" = "7d" ] && _lbl="1w"
+            _usd=0; [[ "$_obj" =~ $RE_GM_USED ]] && _usd="${BASH_REMATCH[1]}"
+            _rts=0; [[ "$_obj" =~ $RE_GM_RST ]] && _rts="${BASH_REMATCH[1]}"
+            n=$((n+1))
+            if [ $n = 1 ]; then
+              GM_L1="$_lbl"; GM_U1="$_usd"; fmt_epoch_rem_v GM_T1 "$_rts"
+            else
+              GM_L2="$_lbl"; GM_U2="$_usd"; fmt_epoch_rem_v GM_T2 "$_rts"
+            fi
+          fi
+          [ $n = 0 ] && GM_ERR="$T_GMWAIT"
         fi
-      fi
-      case "$p" in Plan:*)
-        tmp_pl="${p#*Plan:}"
-        tmp_pl="${tmp_pl#"${tmp_pl%%[![:space:]]*}"}"
-        GM_PLAN="${tmp_pl%"${tmp_pl##*[![:space:]]}"}"
         ;;
-      esac
-    done <<< "$GM_OUT"
-    [ $n = 0 ] && GM_ERR="$T_GMWAIT"
+      *)
+        n=0; expect=""; in_body=0
+        while IFS= read -r line; do
+          line="${line%$'\r'}"
+          if [ "$in_body" = 0 ]; then
+            [ "$line" = "---" ] && in_body=1
+            continue
+          fi
+          p="${line%%|*}"
+          if [[ "$p" =~ $RE_GM_WIN ]]; then
+            lbl="${BASH_REMATCH[1]}"; usd="${BASH_REMATCH[2]}"
+            n=$((n+1))
+            if [ $n = 1 ]; then GM_L1="$lbl"; GM_U1="$usd"; expect=1
+            elif [ $n = 2 ]; then GM_L2="$lbl"; GM_U2="$usd"; expect=2; fi
+            continue
+          fi
+          if [ -n "$expect" ] && [[ "$p" =~ $RE_RST ]]; then
+            rst="${BASH_REMATCH[1]}"
+            rst="${rst%"${rst##*[![:space:]]}"}"
+            if [ -n "$rst" ]; then
+              [ "$expect" = 1 ] && GM_T1="$rst"; [ "$expect" = 2 ] && GM_T2="$rst"
+              expect=""; continue
+            fi
+          fi
+          case "$p" in Plan:*)
+            tmp_pl="${p#*Plan:}"
+            tmp_pl="${tmp_pl#"${tmp_pl%%[![:space:]]*}"}"
+            GM_PLAN="${tmp_pl%"${tmp_pl##*[![:space:]]}"}"
+            ;;
+          esac
+        done <<< "$GM_OUT"
+        [ $n = 0 ] && GM_ERR="$T_GMWAIT"
+        ;;
+    esac
   else
     GM_ERR="$T_GMMISS"
   fi

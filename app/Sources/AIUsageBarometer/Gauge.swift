@@ -139,16 +139,33 @@ final class GaugeView: NSView {
         case grouped
     }
 
-    var rows: [Row] = [] { didSet { needsDisplay = true } }
-    var errors: [String] = [] { didSet { needsDisplay = true } }
+    var rows: [Row] = [] { didSet { needsDisplay = true; updateToolTip() } }
+    var errors: [String] = [] { didSet { needsDisplay = true; updateToolTip() } }
     var updateAvailable = false { didSet { needsDisplay = true } }
     var axis: Axis = .horizontal
-    var metrics = Gauge.float
+    var metrics = Gauge.float { didSet { updateToolTip() } }
     var drawsBackground = true
     var onClick: (() -> Void)?
     var onRightClick: ((NSEvent) -> Void)?
 
     private var dragged = false
+
+    func updateToolTip() {
+        if metrics.showResets {
+            toolTip = nil
+            return
+        }
+        var lines: [String] = []
+        for r in rows where r.left >= 0 {
+            if !r.resets.isEmpty {
+                lines.append("\(r.service) \(r.label): \(r.left)% left · recovers in \(r.resets)")
+            } else {
+                lines.append("\(r.service) \(r.label): \(r.left)% left")
+            }
+        }
+        lines.append(contentsOf: errors)
+        toolTip = lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
 
     private func pctText(_ r: Row) -> String {
         if r.left < 0 { return "--" }

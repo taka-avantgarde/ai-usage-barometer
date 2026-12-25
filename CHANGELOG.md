@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.6 — 2026-12-25
+
+- Enforce fail-closed Developer ID signature, Apple notarization (`spctl`), and `TeamIdentifier=NCPKFUCRCS` verification in `install-app.sh`, removing the legacy unsigned quarantine-removal fallback.
+- Enforce strict SemVer validation (`^v?[0-9]+\.[0-9]+\.[0-9]+$`) on release tags and `CFBundleShortVersionString` before storing update state or invoking `osascript` notifications.
+- Add pure-Bash direct JSON fast-path in `claude-codex.60s.sh --json` calling `gemini-usage.sh --json` (skipping the second Python formatting pass while retaining text fallback for mock fixtures), cache `Settings` in memory behind `NSLock` (`0` main-thread syscalls on menu popup), and add hover recovery tooltips on floating/compact gauge surfaces.
+- Consolidate duplicate GitHub Actions workflows into `verify.yml` covering all pushes and PRs, add SwiftPM `XCTest` unit tests (`AIUsageBarometerTests`), and sync `DESIGN.md`.
+
 ## 0.10.5 — 2026-12-18
 
 - Speed up `claude-codex.60s.sh --json` by 8.6x (`1,299 ms → 150 ms`) by replacing ~120 per-refresh subshells, `sed`, and `awk` forks with Bash 3.2 native regex (`BASH_REMATCH`), `printf -v` zero-fork JSON serialization, integer fast-paths, and single-pass `jq` extraction in `codex-usage.sh`.

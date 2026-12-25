@@ -118,8 +118,8 @@ if [ "$FAST_MODE" = 0 ]; then
   bash "$ROOT/tests/run.sh"
   echo "✔ テストスイート通過"
 
-  echo "=== 7. Swift リリースビルド & 隔離検査 ==="
-  (cd "$ROOT/app" && swift build -c release)
+  echo "=== 7. Swift 単体テスト・リリースビルド & 隔離検査 ==="
+  (cd "$ROOT/app" && swift test && swift build -c release)
 fi
 if [ -d "$ROOT/app/dist/AI Usage Barometer.app" ]; then
   echo "✘ app/dist に .app ディレクトリが残っています" >&2

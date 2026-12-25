@@ -89,23 +89,58 @@ enum Plugin {
 
 enum Settings {
     static let dir = NSHomeDirectory() + "/.cache/claude-codex-bar"
+    private static let lock = NSLock()
+    // raw trimmed value cache; "" sentinel means file did not exist or was empty
+    private static var cache: [String: String] = [:]
 
-    static func read(_ key: String, _ fallback: String) -> String {
-        let url = URL(fileURLWithPath: dir + "/" + key)
-        guard let s = try? String(contentsOf: url, encoding: .utf8) else { return fallback }
-        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? fallback : t
+    static func clearMemoryCache() {
+        lock.lock()
+        cache.removeAll()
+        lock.unlock()
     }
 
-    static func write(_ key: String, _ value: String) {
+    static func read(_ key: String, _ fallback: String, customDir: String? = nil) -> String {
+        let useCache = (customDir == nil && key != "auto_updated_version")
+        if useCache {
+            lock.lock()
+            let cached = cache[key]
+            lock.unlock()
+            if let cached = cached {
+                return cached.isEmpty ? fallback : cached
+            }
+        }
+        let targetDir = customDir ?? dir
+        let url = URL(fileURLWithPath: targetDir + "/" + key)
+        let trimmed: String
+        if let s = try? String(contentsOf: url, encoding: .utf8) {
+            trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            trimmed = ""
+        }
+        if useCache {
+            lock.lock()
+            cache[key] = trimmed
+            lock.unlock()
+        }
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+
+    static func write(_ key: String, _ value: String, customDir: String? = nil) {
+        let useCache = (customDir == nil && key != "auto_updated_version")
+        if useCache {
+            lock.lock()
+            cache[key] = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            lock.unlock()
+        }
+        let targetDir = customDir ?? dir
         let fm = FileManager.default
-        if !fm.fileExists(atPath: dir) {
-            try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true,
+        if !fm.fileExists(atPath: targetDir) {
+            try? fm.createDirectory(atPath: targetDir, withIntermediateDirectories: true,
                                     attributes: [.posixPermissions: 0o700])
         } else {
-            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: targetDir)
         }
-        let filePath = dir + "/" + key
+        let filePath = targetDir + "/" + key
         try? (value + "\n").write(to: URL(fileURLWithPath: filePath),
                                   atomically: true, encoding: .utf8)
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: filePath)

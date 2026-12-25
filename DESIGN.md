@@ -320,3 +320,23 @@ three surfaces while the menu offered no way to act on it, which is the same
 failure the plugin had before `Install now` existed: a notice that cannot be
 acted on is half a notice. The menu now carries **Update to vX.Y.Z** while one
 is pending, and it runs the installer in place through the plugin's `--update`.
+
+## Fail-closed notarisation and zero-fork JSON engine (v0.10.6)
+
+The unsigned quarantine-removal fallback in `install-app.sh` has been retired.
+Before replacing `/Applications/AI Usage Barometer.app`, the installer enforces
+`codesign --verify --strict`, Gatekeeper `spctl --assess --type execute`, and
+`TeamIdentifier=NCPKFUCRCS` (Atlas Associates Inc), aborting and removing the
+staged bundle on any mismatch.
+
+Release tags from `latest_release` / GitHub Releases and `CFBundleShortVersionString`
+must match strict SemVer (`^v?[0-9]+\.[0-9]+\.[0-9]+$`) before being stored or
+passed to notifications, eliminating AppleScript injection risk.
+
+On the performance side, `claude-codex.60s.sh --json` reads `gemini-usage.sh --json`
+directly in pure Bash (skipping the second Python formatting pass while retaining
+text fallback for mock fixtures), and `Settings` caches preference files in memory
+behind `NSLock` so opening the menu incurs zero main-thread file I/O. The floating
+bar and compact surfaces now expose inline hover tooltips with remaining capacity
+and recovery times, and the SwiftPM package includes an `XCTest` target
+(`AIUsageBarometerTests`) executed in `scripts/verify-release.sh`.

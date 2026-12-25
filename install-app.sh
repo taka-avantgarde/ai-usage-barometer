@@ -36,15 +36,16 @@ STAGE="$DEST.new.$$"
 rm -rf "$STAGE"
 ditto "$SRC" "$STAGE"
 
-# 公証済みなら隔離属性のままで起動できる。未署名のときだけ外す。
-# 自分で取ってきた自分のアプリなので外して差し支えないが、
-# 公証を入れた時点でこの迂回は自動的に使われなくなる。
-if spctl --assess --type execute "$STAGE" >/dev/null 2>&1; then
-  echo "  （署名・公証済み）"
-else
-  xattr -dr com.apple.quarantine "$STAGE" 2>/dev/null || true
-  echo "  （未署名のため隔離属性を外しました）"
+# Fail-closed: Developer ID 署名・Apple 公証・TeamIdentifier が一致しないバンドルは絶対に配置しない。
+TEAM_ID="$(codesign -dv "$STAGE" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -1)"
+if ! codesign --verify --strict "$STAGE" >/dev/null 2>&1 || \
+   ! spctl --assess --type execute "$STAGE" >/dev/null 2>&1 || \
+   [ "$TEAM_ID" != "NCPKFUCRCS" ]; then
+  echo "✘ 署名または Apple 公証の検証に失敗しました (TeamIdentifier=${TEAM_ID:-none})" >&2
+  rm -rf "$STAGE"
+  exit 1
 fi
+echo "  （署名・Apple 公証・Team ID 検証済み）"
 
 rm -rf "$DEST"
 mv "$STAGE" "$DEST"
@@ -55,16 +56,21 @@ rm -f "$HOME/.cache/claude-codex-bar/latest_release" 2>/dev/null || true
 rm -f "$HOME/.cache/gemini-usage-barometer/usage.json" "$HOME/.cache/codex-usage-barometer/usage.json" 2>/dev/null || true
 
 echo "✔ $DEST"
-VER=$(defaults read "$DEST/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "latest")
+RAW_VER="$(defaults read "$DEST/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "")"
+RAW_VER="${RAW_VER#v}"
+if ! [[ "$RAW_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "✘ 不正なバージョン文字列です: ${RAW_VER:-empty}" >&2
+  exit 1
+fi
 mkdir -p "$HOME/.cache/claude-codex-bar" 2>/dev/null || true
 chmod 700 "$HOME/.cache/claude-codex-bar" 2>/dev/null || true
 chmod 600 "$HOME/.cache/claude-codex-bar"/* 2>/dev/null || true
 TMP_VER="$HOME/.cache/claude-codex-bar/auto_updated_version.tmp.$$"
-if printf 'v%s\n' "${VER#v}" > "$TMP_VER" 2>/dev/null; then
+if printf 'v%s\n' "$RAW_VER" > "$TMP_VER" 2>/dev/null; then
   chmod 600 "$TMP_VER" 2>/dev/null || true
   mv -f "$TMP_VER" "$HOME/.cache/claude-codex-bar/auto_updated_version" 2>/dev/null || rm -f "$TMP_VER" 2>/dev/null || true
 fi
-( osascript -e "display notification \"Updated to v${VER#v} — Claude, Codex & Gemini (5h & 1w) native app ready.\" with title \"AI Usage Barometer\"" 2>/dev/null || true ) >/dev/null 2>&1 &
+( osascript -e "display notification \"Updated to v${RAW_VER} — Claude, Codex & Gemini (5h & 1w) native app ready.\" with title \"AI Usage Barometer\"" 2>/dev/null || true ) >/dev/null 2>&1 &
 nohup /bin/sh -c 'sleep 0.4; killall AIUsageBarometer 2>/dev/null || true; sleep 0.5; open "/Applications/AI Usage Barometer.app"' >/dev/null 2>&1 </dev/null &
 echo
 echo "右クリックで設定（表示するサービス／％／置き場所）。"
