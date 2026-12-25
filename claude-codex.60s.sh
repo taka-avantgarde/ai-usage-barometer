@@ -20,7 +20,7 @@
 # License: MIT
 #
 VERSION="v0.10.6"
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 umask 077
 FORCE_REFRESH=0
 if [ "${AIBAR_FORCE_REFRESH:-0}" = 1 ] || [ "${1:-}" = "--force" ] || [ "${2:-}" = "--force" ]; then

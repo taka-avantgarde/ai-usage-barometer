@@ -410,9 +410,11 @@ HOSTILE_JSON="$(HOME="$PERM_HOME" CODEX_HELPER="$TMP/hostile-codex.sh" GEMINI_HE
 jq -e '.services[] | select(.name == "Codex") | (.credits | contains("\"promo\"")) and (.windows[0].resets | contains("\"soon\""))' <<< "$HOSTILE_JSON" >/dev/null
 
 # Security & fast-path regressions (v0.10.6):
-# 1. Fail-closed notarization + Team ID gate in install-app.sh (no quarantine bypass)
+# 1. Fail-closed notarization + Team ID gate in install-app.sh (no quarantine bypass; absolute paths for minimal PATH)
 ! grep -q 'xattr -dr com.apple.quarantine' "$ROOT/install-app.sh"
 grep -q 'NCPKFUCRCS' "$ROOT/install-app.sh"
+grep -q '/usr/sbin/spctl' "$ROOT/install-app.sh"
+grep -q '/usr/bin/codesign' "$ROOT/install-app.sh"
 
 # 2. Strict SemVer validation rejects poisoned latest_release values
 printf 'v9.9.9" & do shell script "id\n' > "$PERM_HOME/.cache/claude-codex-bar/latest_release"

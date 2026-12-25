@@ -5,6 +5,7 @@
 #
 # 何度実行しても安全。設定 (~/.cache/claude-codex-bar/) はそのまま残る。
 set -e
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 O=taka-avantgarde
 R=ai-usage-barometer
 NAME="AI Usage Barometer"
@@ -37,9 +38,12 @@ rm -rf "$STAGE"
 ditto "$SRC" "$STAGE"
 
 # Fail-closed: Developer ID 署名・Apple 公証・TeamIdentifier が一致しないバンドルは絶対に配置しない。
-TEAM_ID="$(codesign -dv "$STAGE" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -1)"
-if ! codesign --verify --strict "$STAGE" >/dev/null 2>&1 || \
-   ! spctl --assess --type execute "$STAGE" >/dev/null 2>&1 || \
+# claude-codex.60s.sh --update の最小 PATH 下でも動作するよう絶対パスで呼び出す。
+CODESIGN="/usr/bin/codesign"
+SPCTL="/usr/sbin/spctl"
+TEAM_ID="$("$CODESIGN" -dv "$STAGE" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -1)"
+if ! "$CODESIGN" --verify --strict "$STAGE" >/dev/null 2>&1 || \
+   ! "$SPCTL" --assess --type execute "$STAGE" >/dev/null 2>&1 || \
    [ "$TEAM_ID" != "NCPKFUCRCS" ]; then
   echo "✘ 署名または Apple 公証の検証に失敗しました (TeamIdentifier=${TEAM_ID:-none})" >&2
   rm -rf "$STAGE"
