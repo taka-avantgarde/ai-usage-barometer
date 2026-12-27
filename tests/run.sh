@@ -133,7 +133,7 @@ assert_spec_line "$SPEC" "#666666" "  │  "
 assert_spec_line "$SPEC" "#4F7FA8" "7d ███░░"
 grep -q '^5h  .*1% used.*color=#B54F02' <<< "$OUT"
 grep -q '^7d  .*97% used.*color=#FF7045' <<< "$OUT"
-grep -q '^Version v0.10.7' <<< "$OUT"
+grep -q '^Version v0.11.0' <<< "$OUT"
 
 # No official Claude data: omit Claude from the macOS header while keeping its
 # setup guidance inside the dropdown. Do not show a misleading warning gauge.
@@ -430,9 +430,9 @@ jq -e '.services[] | select(.name == "Gemini") | ([.windows[].label] == ["5h", "
 # 4. Deterministic relaunch handshake & stuck auto_updated_version cohort recovery (v0.10.7)
 grep -q '/usr/bin/pgrep -x AIUsageBarometer' "$ROOT/install-app.sh"
 printf 'v0.10.6\n' > "$PERM_HOME/.cache/claude-codex-bar/auto_updated_version"
-printf 'v0.10.8\n' > "$PERM_HOME/.cache/claude-codex-bar/latest_release"
+printf 'v99.0.0\n' > "$PERM_HOME/.cache/claude-codex-bar/latest_release"
 COHORT_JSON="$(HOME="$PERM_HOME" AI_USAGE_UPDATE_CHECK=1 CODEX_HELPER="$TMP/hostile-codex.sh" GEMINI_HELPER="$ROOT/tests/fixtures/gemini-helper.sh" "$ROOT/claude-codex.60s.sh" --json)"
-jq -e '.update.available == true and .update.latest == "v0.10.8"' <<< "$COHORT_JSON" >/dev/null
+jq -e '.update.available == true and .update.latest == "v99.0.0"' <<< "$COHORT_JSON" >/dev/null
 
 # Documentation: one-line installer first, all services named in every
 # README language, the English-only UI explained, and no claim that Warming up

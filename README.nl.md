@@ -20,6 +20,12 @@
 
 Dat is de app. Geen Homebrew, geen Xcode. macOS 13 of nieuwer. Bij de eerste start vraagt hij waar hij moet wonen — menubalk, Dock-icoon of zwevende balk — en via zijn menu verander je dat wanneer je wilt.
 
+Windows (PowerShell — Windows 10/11, native `.exe`, systeemvak / taakbalk / zwevende balk):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Eén item in de menubalk
 
 Claude, Codex en Gemini delen één item, gescheiden door een dunne streep. De balken zijn batterij-stijl: **het gevulde deel is de resterende capaciteit**, de gestippelde staart is verbruikt. Percentages tonen eveneens het restant.
@@ -123,6 +129,12 @@ Resultaten worden gecachet gedurende het interval, dus het eindpunt wordt hoogst
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Licentie

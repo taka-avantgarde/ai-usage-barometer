@@ -9,7 +9,7 @@ FAST_MODE=0
 [[ "${1:-}" == "--fast" ]] && FAST_MODE=1
 
 echo "=== 1. シェルスクリプト構文検査 (bash -n) ==="
-for sh in "$ROOT"/*.sh "$ROOT"/scripts/*.sh "$ROOT"/app/*.sh "$ROOT"/tests/*.sh; do
+for sh in "$ROOT"/*.sh "$ROOT"/scripts/*.sh "$ROOT"/app/*.sh "$ROOT"/win/*.sh "$ROOT"/tests/*.sh; do
   [ -f "$sh" ] || continue
   bash -n "$sh"
 done
@@ -24,16 +24,44 @@ for sh in gemini-usage.sh codex-usage.sh claude-usage.sh ai-usage.60s.sh; do
     exit 1
   fi
 done
+if [ -f "$ROOT/win/Cargo.toml" ]; then
+  V_WIN=$(grep -m1 '^version = ' "$ROOT/win/Cargo.toml" | sed 's/.*"\(.*\)"/\1/')
+  if [ "$V_MAIN" != "$V_WIN" ]; then
+    echo "✘ バージョン不一致: claude-codex.60s.sh ($V_MAIN) != win/Cargo.toml ($V_WIN)" >&2
+    exit 1
+  fi
+fi
+if [ -f "$ROOT/win/packaging/winget/AtlasAssociates.AIUsageBarometer.yaml" ]; then
+  V_WG=$(grep -m1 '^PackageVersion: ' "$ROOT/win/packaging/winget/AtlasAssociates.AIUsageBarometer.yaml" | awk '{print $2}')
+  if [ "$V_MAIN" != "$V_WG" ]; then
+    echo "✘ バージョン不一致: claude-codex.60s.sh ($V_MAIN) != winget manifest ($V_WG)" >&2
+    exit 1
+  fi
+fi
+if [ -f "$ROOT/win/packaging/ms-store/partner-center-submission.json" ]; then
+  V_MS=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/win/packaging/ms-store/partner-center-submission.json")
+  if [ "$V_MAIN" != "$V_MS" ]; then
+    echo "✘ バージョン不一致: claude-codex.60s.sh ($V_MAIN) != ms-store manifest ($V_MS)" >&2
+    exit 1
+  fi
+fi
 echo "✔ バージョン一致: v$V_MAIN"
 
 echo "=== 3. SwiftBar 言及ゼロ検査 ==="
-# README*.md から大文字小文字問わず SwiftBar を完全排除
-for r in "$ROOT"/README*.md; do
+# README*.md / Windows 配布物から大文字小文字問わず SwiftBar を完全排除
+for r in "$ROOT"/README*.md "$ROOT"/install.ps1 "$ROOT"/uninstall.ps1; do
+  [ -f "$r" ] || continue
   if grep -qi 'SwiftBar' "$r"; then
     echo "✘ $r に SwiftBar の言及が残っています" >&2
     exit 1
   fi
 done
+if [ -d "$ROOT/win/packaging" ]; then
+  if grep -rqi 'SwiftBar' "$ROOT/win/packaging"; then
+    echo "✘ win/packaging に SwiftBar の言及が残っています" >&2
+    exit 1
+  fi
+fi
 # install.sh, install-app.sh, update.sh はレガシー掃除パス ($HOME/SwiftBar) を除く言及がゼロであること
 for sh in install.sh install-app.sh update.sh; do
   [ -f "$ROOT/$sh" ] || continue
@@ -120,6 +148,17 @@ if [ "$FAST_MODE" = 0 ]; then
 
   echo "=== 7. Swift 単体テスト・リリースビルド & 隔離検査 ==="
   (cd "$ROOT/app" && swift test && swift build -c release)
+
+  echo "=== 7b. Windows Rust 単体テスト & クロスコンパイル検査 ==="
+  if [ -f "$ROOT/win/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+    WIN_TMP_TARGET="${TMPDIR:-/tmp}/aib-win-verify-target"
+    trap 'rm -rf "$WIN_TMP_TARGET"' EXIT
+    (cd "$ROOT/win" && CARGO_TARGET_DIR="$WIN_TMP_TARGET" cargo test)
+    if command -v cargo-xwin >/dev/null 2>&1; then
+      (cd "$ROOT/win" && PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR="$WIN_TMP_TARGET" cargo xwin check --target x86_64-pc-windows-msvc)
+    fi
+    rm -rf "$WIN_TMP_TARGET"
+  fi
 fi
 if [ -d "$ROOT/app/dist/AI Usage Barometer.app" ]; then
   echo "✘ app/dist に .app ディレクトリが残っています" >&2

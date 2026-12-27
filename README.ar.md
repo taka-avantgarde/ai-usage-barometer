@@ -20,6 +20,12 @@
 
 هذا هو التطبيق. بلا Homebrew وبلا Xcode. يتطلب macOS 13 أو أحدث. في أول تشغيل يسألك أين يريد أن يستقر — شريط القوائم أو أيقونة Dock أو شريط عائم — ويمكنك تغيير ذلك من قائمته في أي وقت.
 
+Windows (PowerShell — Windows 10/11، ملف `.exe` أصلي واحد، شريط النظام / شريط المهام / الشريط العائم):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## عنصر واحد في شريط القوائم
 
 يتشارك Claude و Codex و Gemini عنصرًا واحدًا يفصل بينهما خط رفيع. الأشرطة على نمط البطارية: **الجزء الممتلئ هو السعة المتبقية**، والذيل المنقّط هو ما استُهلك. النسب المئوية تمثل المتبقي أيضًا.
@@ -122,6 +128,12 @@ cd ai-usage-barometer/app && swift run
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## الترخيص

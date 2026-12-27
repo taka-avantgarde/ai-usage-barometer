@@ -20,6 +20,12 @@
 
 That is the app (Universal Binary for Apple Silicon & Intel, macOS 13 or later — no Homebrew, no Xcode). The first time it runs it asks where it should live — menu bar, Dock icon or floating bar — and you can change your mind from its menu at any time.
 
+Windows (PowerShell — Windows 10/11, native single `.exe`, System tray / Taskbar icon / Floating bar):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## One menu-bar item
 
 Claude, Codex, and Gemini share a single item, separated by a thin rule. Bars are battery-style: **the filled part is capacity left**, and the dotted tail is what has been spent. Percentages are remaining capacity too.
@@ -124,6 +130,12 @@ Results are cached for the refresh interval, so the endpoint is polled at most o
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## License

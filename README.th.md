@@ -20,6 +20,12 @@
 
 นั่นคือแอป ไม่ต้องมี Homebrew ไม่ต้องมี Xcode ใช้ได้กับ macOS 13 ขึ้นไป เมื่อเปิดครั้งแรกจะถามว่าจะให้อยู่ตรงไหน — แถบเมนู ไอคอน Dock หรือแถบลอย — และเปลี่ยนใจได้ทุกเมื่อจากเมนูของมันเอง
 
+Windows (PowerShell — Windows 10/11, `.exe` เนทีฟไฟล์เดียว, ซิสเต็มเทรย์ / แถบงาน / แถบลอย):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## รายการเดียวบนแถบเมนู
 
 Claude, Codex และ Gemini ใช้รายการเดียวร่วมกัน คั่นด้วยเส้นบาง แถบเป็นแบบแบตเตอรี่: **ส่วนที่เติมคือปริมาณคงเหลือ** ส่วนที่เป็นจุดคือที่ใช้ไปแล้ว เปอร์เซ็นต์ก็คือส่วนที่เหลือเช่นกัน
@@ -127,6 +133,12 @@ cd ai-usage-barometer/app && swift run
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## สัญญาอนุญาต

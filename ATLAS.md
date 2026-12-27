@@ -6,7 +6,9 @@
 
 ## 1. アーキテクチャ & 配布形態の正本
 
-- **唯一の配布形態**: ネイティブ macOS アプリ **`AI Usage Barometer.app`**（Bundle ID: `io.atlasassociates.aiusagebarometer`、最小OS: `macOS 13.0`）。
+- **デュアルOSネイティブ配布形態**:
+  - **macOS (`macOS 13.0+`)**: **`AI Usage Barometer.app`**（Bundle ID: `io.atlasassociates.aiusagebarometer`、Developer ID 署名・Apple 公証済み `.zip`、`install-app.sh`）。Mac App Store は App Sandbox により他社 Keychain・隠しドットフォルダ・バックグラウンド自動更新が禁止されるため恒久除外。
+  - **Windows (`Windows 10 1903+ / Windows 11`)**: **`AIUsageBarometer.exe`**（`win/`、Rust + Win32 ゼロ依存単一 GUI バイナリ、per-user サイレント NSIS インストーラ `AIUsageBarometer-Setup-v<VERSION>.exe`、ポータブル `.zip`、`install.ps1`、`winget` `AtlasAssociates.AIUsageBarometer`、Microsoft Store Unpackaged Win32）。
 - **SwiftBar 廃止**: `install.sh`, `install-app.sh`, `update.sh`, `README*.md`（全14言語）, 公式サイト（全21言語）において SwiftBar のインストールや案内を行わない。`install.sh` は `install-app.sh` への互換フォワードとし、レガシーな `~/SwiftBar` プラグイン残骸があれば自動清掃する。
 - **3大AIサービスと固有カラーパレット**:
   - **Claude**: Healthy `#C66D28` / Warning `#B65A1E` / Critical `#C52E22`
@@ -16,7 +18,9 @@
   - 全サービス（Claude / Codex / Gemini）とも、UI上のウィンドウ表記は **`5h`**（5時間枠）と **`1w`**（1週間枠）に統一し、並び順は必ず **`5h` → `1w`** とする。
   - `5h` が未使用（`100% left`）のときも省略せず常に **`5h` と `1w` の2本** を返す。
 - **3つの表示サーフェス（Placement）**:
-  - **Menu bar** (`p_menu`) / **Dock icon** (`p_dock`) / **Floating bar** (`p_float`) の3つを独立トグル可能とし、すべてOFFにされた場合は `p_float` を自動でONに戻すフェイルセーフを維持する。
+  - macOS: **Menu bar** (`p_menu`) / **Dock icon** (`p_dock`) / **Floating bar** (`p_float`)
+  - Windows: **System tray** (`p_menu`) / **Taskbar icon** (`p_dock`) / **Floating bar** (`p_float`)
+  - 3つを独立トグル可能とし、すべてOFFにされた場合は `p_float` を自動でONに戻すフェイルセーフを維持する。
 
 ---
 
@@ -50,13 +54,17 @@
    - `claude-codex.60s.sh --json` 実行時は、不要なテキストメニューバー文字列組み立てや PDF 生成の前段で即座に JSON を出力して終了する。
    - `AppDelegate` は直近の `lastUsage: Usage?` をメモリ保持し、設定パネルで `Save` を押した瞬間にメインスレッドで 0ms 即時反映した上でバックグラウンド同期を行う。
 
+- **Windows ワークスペース外隔離クロスビルド (`win/bundle.sh`)**:
+  - `CARGO_TARGET_DIR` を `/tmp/ai-usage-barometer-win-build.XXXXXX` に隔離し、ワークスペースの `win/dist/` には最終配布物（`AIUsageBarometer-Setup-v<VERSION>.exe`, `AIUsageBarometer-Windows-x64-v<VERSION>.zip`, `SHA256SUMS-Windows-v<VERSION>.txt`）のみを出力し、一時ディレクトリは `trap` で即座に削除する。
+
 ---
 
 ## 4. リリース・ドキュメント同期ゲート (`scripts/verify-release.sh`)
 
 コミット・プッシュ・リリース前に必ず `bash scripts/verify-release.sh` を実行し、exit 0 であることを確認する。
 
-- バージョン番号の完全一致（`claude-codex.60s.sh`, `gemini-usage.sh`, `codex-usage.sh`, `claude-usage.sh`, `ai-usage.60s.sh`）。
+- バージョン番号の完全一致（`claude-codex.60s.sh`, `gemini-usage.sh`, `codex-usage.sh`, `claude-usage.sh`, `ai-usage.60s.sh`, `win/Cargo.toml`, `win/packaging/winget/*.yaml`, `win/packaging/ms-store/partner-center-submission.json`）。
+- Windows Rust 単体テスト（`cargo test`）およびクロスコンパイル検証（`cargo xwin check --target x86_64-pc-windows-msvc`、`cargo-xwin` 利用可能時）。
 - 全14言語 `README*.md` の構造的パリティ（SwiftBar 言及ゼロ、11行の設定表、`Placement` 行、`## Data sources` の **Claude / Codex / Gemini** 3段落、`assets/hero.svg` 6本バー）。
 - 公式サイト（`/Users/takayukimiyano/StudioProjects/Arc/marketing`）全21言語 `src/messages/*.json` の `cub.*` キーにおける SwiftBar 言及ゼロ・`7d` 残存ゼロ・ハードコードされた旧バージョン番号ゼロ。
 - 既存テストスイート（`tests/colours.sh` および `tests/run.sh`）および Swift リリースビルド（`swift build -c release`）の完全通過。

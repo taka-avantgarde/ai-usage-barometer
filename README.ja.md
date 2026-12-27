@@ -20,6 +20,12 @@
 
 これらはネイティブ Mac アプリ版（Apple Silicon & Intel 対応 Universal Binary・macOS 13 以降・Homebrew / Xcode 不要）です。初回起動時に置き場所（メニューバー・Dockアイコン・フローティングバー）を聞かれ、あとからメニューでいつでも変えられます。
 
+Windows（PowerShell — Windows 10/11、単一 `.exe` ネイティブ版、タスクトレイ / タスクバー / フローティングバー）:
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## メニューバーは1項目
 
 Claude・Codex・Gemini を細い区切り線で分けて1項目にまとめています。バーはバッテリー式で、**塗りが残量**、点々が消費済みです。％も残量を示します。
@@ -123,6 +129,12 @@ cd ai-usage-barometer/app && swift run
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows（PowerShell）:
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## ライセンス

@@ -20,6 +20,12 @@
 
 Das ist die App. Ohne Homebrew, ohne Xcode. macOS 13 oder neuer. Beim ersten Start fragt sie, wo sie wohnen soll — Menüleiste, Dock-Symbol oder schwebende Leiste — und über ihr Menü lässt sich das jederzeit ändern.
 
+Windows (PowerShell — Windows 10/11, native Einzel-`.exe`, Infobereich / Taskleiste / schwebende Leiste):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Ein Element in der Menüleiste
 
 Claude, Codex und Gemini teilen sich ein Element, getrennt durch eine feine Linie. Die Balken sind batterieartig: **der gefüllte Teil ist die verbleibende Kapazität**, der gepunktete Rest ist verbraucht. Auch die Prozentwerte zeigen den Rest.
@@ -124,6 +130,12 @@ Ergebnisse werden für das Intervall zwischengespeichert, der Endpunkt wird also
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Lizenz

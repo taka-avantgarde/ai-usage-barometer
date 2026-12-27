@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — 2026-12-26
+
+- Add native Windows app (`win/`): zero-dependency Rust + Win32 GUI binary (`AIUsageBarometer.exe`) supporting Claude, Codex, and Gemini (`5h → 1w`) via WinHTTP, Windows Credential Manager (`CredReadW`), `winsqlite3.dll`, and optional WSL home fallback.
+- Implement all 3 independent Windows surfaces matching macOS: **System tray** (`Shell_NotifyIconW` live multi-bar icon + balloon alerts), **Taskbar icon** (`WM_SETICON` live tile), and **Floating bar** (`UpdateLayeredWindow` anti-aliased BGRA, edge snap, monitor clamping, fullscreen auto-hide, hover recovery tooltips), plus dark **Settings**, **Detail**, and **First run** windows.
+- Add isolated `/tmp` Windows cross-build script (`win/bundle.sh`), per-user silent NSIS installer (`win/installer.nsi`), PowerShell `install.ps1` / `uninstall.ps1` with fail-closed SHA-256 verification, `winget` v1.9.0 manifests (`win/packaging/winget/`), and Microsoft Store Unpackaged Win32 submission kit (`win/packaging/ms-store/`).
+- Add Windows PowerShell one-line install/uninstall snippets to all 14 `README*.md` files and integrate `cargo test`, `cargo xwin check`, and Windows version/SwiftBar parity checks into `scripts/verify-release.sh`.
+
 ## 0.10.7 — 2026-12-25
 
 - Roll out universal auto-update recovery (`v0.10.7`) to unblock all existing `v0.7.x`–`v0.10.6` users, including cohorts that cached `auto_updated_version = v0.10.6` before commit `be8a2de` fixed `/usr/sbin/spctl` under minimal `PATH`.

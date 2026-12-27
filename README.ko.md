@@ -20,6 +20,12 @@
 
 이것이 앱 버전입니다. Homebrew도 Xcode도 필요 없습니다. macOS 13 이상. 처음 실행하면 어디에 둘지(메뉴 막대, Dock 아이콘, 플로팅 바) 묻고, 이후에는 메뉴에서 언제든 바꿀 수 있습니다.
 
+Windows (PowerShell — Windows 10/11, 단일 `.exe` 네이티브 앱, 시스템 트레이 / 작업 표시줄 / 플로팅 바):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## 메뉴 막대 항목은 하나
 
 Claude, Codex, Gemini가 얇은 구분선을 사이에 두고 한 항목을 공유합니다. 막대는 배터리 방식으로 **채워진 부분이 남은 용량**, 점으로 표시된 꼬리가 사용한 양입니다. 퍼센트도 남은 양입니다.
@@ -122,6 +128,12 @@ cd ai-usage-barometer/app && swift run
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## 라이선스

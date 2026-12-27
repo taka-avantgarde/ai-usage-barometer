@@ -20,6 +20,12 @@
 
 C'est l'application. Sans Homebrew, sans Xcode. macOS 13 ou ultérieur. Au premier lancement elle demande où elle doit vivre — barre de menus, icône du Dock ou barre flottante — et son menu permet d'en changer à tout moment.
 
+Windows (PowerShell — Windows 10/11, `.exe` natif unique, zone de notification / barre des tâches / barre flottante) :
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Un seul élément dans la barre de menus
 
 Claude, Codex et Gemini partagent un élément, séparés par un trait fin. Les barres sont de type batterie : **la partie pleine est la capacité restante**, la traîne pointillée est ce qui a été consommé. Les pourcentages indiquent aussi le restant.
@@ -124,6 +130,12 @@ Les résultats sont mis en cache pendant l’intervalle : le point de terminaiso
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell) :
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Licence

@@ -20,6 +20,12 @@
 
 这就是应用版。不需要 Homebrew，不需要 Xcode。macOS 13 及以上。首次运行时会问你希望它待在哪里——菜单栏、Dock 图标或浮动条——之后随时可以在它的菜单里改。
 
+Windows（PowerShell — Windows 10/11，原生单文件 `.exe`，系统托盘 / 任务栏图标 / 悬浮条）:
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## 菜单栏只占一项
 
 Claude、Codex 与 Gemini 共用一项，中间以细线分隔。进度条为电量式：**填充部分是剩余额度**，点状部分是已消耗。百分比同样表示剩余。
@@ -121,6 +127,12 @@ cd ai-usage-barometer/app && swift run
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows（PowerShell）:
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## 许可证

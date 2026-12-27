@@ -20,6 +20,12 @@
 
 Đó là ứng dụng. Không cần Homebrew, không cần Xcode. macOS 13 trở lên. Lần chạy đầu tiên nó sẽ hỏi bạn muốn đặt nó ở đâu — thanh menu, biểu tượng Dock hay thanh nổi — và bạn đổi ý lúc nào cũng được từ menu của nó.
 
+Windows (PowerShell — Windows 10/11, `.exe` gốc duy nhất, khay hệ thống / thanh tác vụ / thanh nổi):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Chỉ một mục trên thanh menu
 
 Claude, Codex và Gemini dùng chung một mục, ngăn bởi một vạch mảnh. Thanh theo kiểu pin: **phần đầy là dung lượng còn lại**, phần chấm là đã dùng. Phần trăm cũng là lượng còn lại.
@@ -128,6 +134,12 @@ Kết quả được lưu đệm trong khoảng làm mới, nên mỗi khoảng 
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Giấy phép

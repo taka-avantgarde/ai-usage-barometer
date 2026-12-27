@@ -340,3 +340,32 @@ behind `NSLock` so opening the menu incurs zero main-thread file I/O. The floati
 bar and compact surfaces now expose inline hover tooltips with remaining capacity
 and recovery times, and the SwiftPM package includes an `XCTest` target
 (`AIUsageBarometerTests`) executed in `scripts/verify-release.sh`.
+
+## Native Windows engine and unpackaged Win32 distribution (v0.11.0)
+
+macOS remains a native AppKit front end over `claude-codex.60s.sh`, and the Mac
+App Store remains excluded because mandatory App Sandbox blocks Keychain access
+to `Claude Code-credentials`, dotfiles under `~/.claude` / `~/.codex` /
+`~/.gemini`, and background auto-updates.
+
+On Windows 10 (1903+) and Windows 11, Bash/Python/jq are not guaranteed to be
+installed, so `win/` implements a single zero-dependency Rust + Win32 GUI binary
+(`AIUsageBarometer.exe`) using native Windows primitives:
+
+- **WinHTTP** (`winhttp.dll`) for Claude OAuth (`api.anthropic.com`), Codex
+  (`chatgpt.com/backend-api/wham/usage`), GitHub Releases, and loopback
+  Antigravity Connect RPC (`127.0.0.1`).
+- **Windows Credential Manager** (`CredReadW`) + `%USERPROFILE%\.claude\.credentials.json`
+  (plus read-only `statusLine` cache and optional WSL fallback when native data
+  is absent).
+- **Windows SQLite** (`winsqlite3.dll`, read-only) for Antigravity
+  `state.vscdb` fallback when the local daemon is not running.
+- **Anti-aliased premultiplied BGRA Canvas + `UpdateLayeredWindow`** for the
+  always-on-top Floating Bar, persistent dark Settings popup, Detail panel,
+  First Run picker, System Tray icon (`Shell_NotifyIconW`), and live Taskbar
+  icon (`WM_SETICON`).
+
+Unlike the Mac App Store, the **Microsoft Store** permits **Unpackaged Win32**
+desktop apps without App Sandbox, allowing full zero-config access to local AI
+credentials and dotfiles while avoiding SmartScreen friction alongside `winget`
+(`AtlasAssociates.AIUsageBarometer`) and direct GitHub Releases (`install.ps1`).

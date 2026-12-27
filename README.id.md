@@ -20,6 +20,12 @@
 
 Itu aplikasinya. Tanpa Homebrew, tanpa Xcode. macOS 13 atau lebih baru. Saat pertama dijalankan ia menanyakan mau ditaruh di mana — bilah menu, ikon Dock, atau bilah mengambang — dan Anda bisa mengubahnya kapan saja dari menunya.
 
+Windows (PowerShell — Windows 10/11, `.exe` asli tunggal, baki sistem / bilah tugas / bilah mengambang):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Satu item di bilah menu
 
 Claude, Codex, dan Gemini berbagi satu item, dipisahkan garis tipis. Bilah bergaya baterai: **bagian terisi adalah kapasitas tersisa**, ekor bertitik adalah yang sudah terpakai. Persentase juga menunjukkan sisa.
@@ -130,6 +136,12 @@ Hasil disimpan sementara selama interval, jadi endpoint dipanggil paling banyak 
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Lisensi

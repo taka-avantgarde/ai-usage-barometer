@@ -20,6 +20,12 @@
 
 Questa è l'app. Niente Homebrew, niente Xcode. macOS 13 o successivo. Al primo avvio chiede dove vuole abitare — barra dei menu, icona del Dock o barra fluttuante — e dal suo menu si cambia idea quando si vuole.
 
+Windows (PowerShell — Windows 10/11, `.exe` nativo singolo, area di notifica / barra delle applicazioni / barra mobile):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/install.ps1 | iex
+```
+
 ## Un solo elemento nella barra dei menu
 
 Claude, Codex e Gemini condividono un elemento, separati da una linea sottile. Le barre sono in stile batteria: **la parte piena è la capacità rimasta**, la coda punteggiata è ciò che è stato consumato. Anche le percentuali indicano il residuo.
@@ -124,6 +130,12 @@ I risultati sono memorizzati per la durata dell’intervallo, quindi l’endpoin
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/taka-avantgarde/ai-usage-barometer/main/uninstall.ps1 | iex
 ```
 
 ## Licenza
