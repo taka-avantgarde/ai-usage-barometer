@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 — 2026-12-28
+
+- Statically link the Windows MSVC CRT (`-C target-feature=+crt-static` via `win/.cargo/config.toml` and `win/bundle.sh`) so `AIUsageBarometer.exe` runs on clean Windows 10/11 machines and Windows Sandbox with zero `VCRUNTIME140.dll` or `api-ms-win-crt-*.dll` dependencies.
+- Load `winsqlite3.dll` lazily at runtime with `LOAD_LIBRARY_SEARCH_SYSTEM32` (`win/src/providers/gemini.rs`) to remove it from the static PE import table and prevent DLL-hijacking risks.
+- Add a fail-closed `llvm-readobj --coff-imports` gate to `win/bundle.sh` and derive the WinHTTP User-Agent version dynamically from `CARGO_PKG_VERSION`.
+
 ## 0.11.0 — 2026-12-26
 
 - Add native Windows app (`win/`): zero-dependency Rust + Win32 GUI binary (`AIUsageBarometer.exe`) supporting Claude, Codex, and Gemini (`5h → 1w`) via WinHTTP, Windows Credential Manager (`CredReadW`), `winsqlite3.dll`, and optional WSL home fallback.

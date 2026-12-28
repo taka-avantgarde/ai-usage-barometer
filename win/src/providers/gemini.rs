@@ -288,67 +288,89 @@ pub fn decode_vscdb_user_status_base64(
 fn read_vscdb_value(db_path: &Path) -> Option<String> {
     use std::ffi::CString;
     use std::ptr;
+    use windows_sys::Win32::Foundation::FreeLibrary;
+    use windows_sys::Win32::System::LibraryLoader::{
+        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
 
-    #[link(name = "winsqlite3")]
-    extern "C" {
-        fn sqlite3_open_v2(
-            filename: *const core::ffi::c_char,
-            pp_db: *mut *mut core::ffi::c_void,
-            flags: core::ffi::c_int,
-            z_vfs: *const core::ffi::c_char,
-        ) -> core::ffi::c_int;
-        fn sqlite3_prepare_v2(
-            db: *mut core::ffi::c_void,
-            z_sql: *const core::ffi::c_char,
-            n_byte: core::ffi::c_int,
-            pp_stmt: *mut *mut core::ffi::c_void,
-            pz_tail: *mut *const core::ffi::c_char,
-        ) -> core::ffi::c_int;
-        fn sqlite3_step(stmt: *mut core::ffi::c_void) -> core::ffi::c_int;
-        fn sqlite3_column_text(
-            stmt: *mut core::ffi::c_void,
-            i_col: core::ffi::c_int,
-        ) -> *const u8;
-        fn sqlite3_column_bytes(
-            stmt: *mut core::ffi::c_void,
-            i_col: core::ffi::c_int,
-        ) -> core::ffi::c_int;
-        fn sqlite3_finalize(stmt: *mut core::ffi::c_void) -> core::ffi::c_int;
-        fn sqlite3_close(db: *mut core::ffi::c_void) -> core::ffi::c_int;
-    }
+    type SqliteOpenV2 = unsafe extern "C" fn(
+        *const core::ffi::c_char,
+        *mut *mut core::ffi::c_void,
+        core::ffi::c_int,
+        *const core::ffi::c_char,
+    ) -> core::ffi::c_int;
+    type SqlitePrepareV2 = unsafe extern "C" fn(
+        *mut core::ffi::c_void,
+        *const core::ffi::c_char,
+        core::ffi::c_int,
+        *mut *mut core::ffi::c_void,
+        *mut *const core::ffi::c_char,
+    ) -> core::ffi::c_int;
+    type SqliteStep = unsafe extern "C" fn(*mut core::ffi::c_void) -> core::ffi::c_int;
+    type SqliteColumnText = unsafe extern "C" fn(*mut core::ffi::c_void, core::ffi::c_int) -> *const u8;
+    type SqliteColumnBytes = unsafe extern "C" fn(*mut core::ffi::c_void, core::ffi::c_int) -> core::ffi::c_int;
+    type SqliteFinalize = unsafe extern "C" fn(*mut core::ffi::c_void) -> core::ffi::c_int;
+    type SqliteClose = unsafe extern "C" fn(*mut core::ffi::c_void) -> core::ffi::c_int;
 
     const SQLITE_OK: core::ffi::c_int = 0;
     const SQLITE_ROW: core::ffi::c_int = 100;
     const SQLITE_OPEN_READONLY: core::ffi::c_int = 0x0000_0001;
 
-    let path_c = CString::new(db_path.to_str()?).ok()?;
-    let mut db: *mut core::ffi::c_void = ptr::null_mut();
-    if unsafe { sqlite3_open_v2(path_c.as_ptr(), &mut db, SQLITE_OPEN_READONLY, ptr::null()) } != SQLITE_OK
-        || db.is_null()
-    {
-        if !db.is_null() {
-            unsafe { sqlite3_close(db) };
-        }
+    let dll_name: Vec<u16> = "winsqlite3.dll\0".encode_utf16().collect();
+    let hmod = unsafe { LoadLibraryExW(dll_name.as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    if hmod.is_null() {
         return None;
     }
 
-    let sql = CString::new("SELECT value FROM ItemTable WHERE key = 'antigravityUnifiedStateSync.userStatus'").ok()?;
-    let mut stmt: *mut core::ffi::c_void = ptr::null_mut();
-    let mut result = None;
-    if unsafe { sqlite3_prepare_v2(db, sql.as_ptr(), -1, &mut stmt, ptr::null_mut()) } == SQLITE_OK
-        && !stmt.is_null()
-    {
-        if unsafe { sqlite3_step(stmt) } == SQLITE_ROW {
-            let ptr = unsafe { sqlite3_column_text(stmt, 0) };
-            let len = unsafe { sqlite3_column_bytes(stmt, 0) };
-            if !ptr.is_null() && len > 0 {
-                let slice = unsafe { std::slice::from_raw_parts(ptr, len as usize) };
-                result = Some(String::from_utf8_lossy(slice).to_string());
+    let result = (|| -> Option<String> {
+        let open_p = unsafe { GetProcAddress(hmod, b"sqlite3_open_v2\0".as_ptr()) }?;
+        let prep_p = unsafe { GetProcAddress(hmod, b"sqlite3_prepare_v2\0".as_ptr()) }?;
+        let step_p = unsafe { GetProcAddress(hmod, b"sqlite3_step\0".as_ptr()) }?;
+        let text_p = unsafe { GetProcAddress(hmod, b"sqlite3_column_text\0".as_ptr()) }?;
+        let bytes_p = unsafe { GetProcAddress(hmod, b"sqlite3_column_bytes\0".as_ptr()) }?;
+        let fin_p = unsafe { GetProcAddress(hmod, b"sqlite3_finalize\0".as_ptr()) }?;
+        let close_p = unsafe { GetProcAddress(hmod, b"sqlite3_close\0".as_ptr()) }?;
+
+        let sqlite3_open_v2: SqliteOpenV2 = unsafe { core::mem::transmute(open_p) };
+        let sqlite3_prepare_v2: SqlitePrepareV2 = unsafe { core::mem::transmute(prep_p) };
+        let sqlite3_step: SqliteStep = unsafe { core::mem::transmute(step_p) };
+        let sqlite3_column_text: SqliteColumnText = unsafe { core::mem::transmute(text_p) };
+        let sqlite3_column_bytes: SqliteColumnBytes = unsafe { core::mem::transmute(bytes_p) };
+        let sqlite3_finalize: SqliteFinalize = unsafe { core::mem::transmute(fin_p) };
+        let sqlite3_close: SqliteClose = unsafe { core::mem::transmute(close_p) };
+
+        let path_c = CString::new(db_path.to_str()?).ok()?;
+        let mut db: *mut core::ffi::c_void = ptr::null_mut();
+        if unsafe { sqlite3_open_v2(path_c.as_ptr(), &mut db, SQLITE_OPEN_READONLY, ptr::null()) } != SQLITE_OK
+            || db.is_null()
+        {
+            if !db.is_null() {
+                unsafe { sqlite3_close(db) };
             }
+            return None;
         }
-        unsafe { sqlite3_finalize(stmt) };
-    }
-    unsafe { sqlite3_close(db) };
+
+        let sql = CString::new("SELECT value FROM ItemTable WHERE key = 'antigravityUnifiedStateSync.userStatus'").ok()?;
+        let mut stmt: *mut core::ffi::c_void = ptr::null_mut();
+        let mut val_out = None;
+        if unsafe { sqlite3_prepare_v2(db, sql.as_ptr(), -1, &mut stmt, ptr::null_mut()) } == SQLITE_OK
+            && !stmt.is_null()
+        {
+            if unsafe { sqlite3_step(stmt) } == SQLITE_ROW {
+                let p = unsafe { sqlite3_column_text(stmt, 0) };
+                let len = unsafe { sqlite3_column_bytes(stmt, 0) };
+                if !p.is_null() && len > 0 {
+                    let slice = unsafe { std::slice::from_raw_parts(p, len as usize) };
+                    val_out = Some(String::from_utf8_lossy(slice).to_string());
+                }
+            }
+            unsafe { sqlite3_finalize(stmt) };
+        }
+        unsafe { sqlite3_close(db) };
+        val_out
+    })();
+
+    unsafe { FreeLibrary(hmod) };
     result
 }
 

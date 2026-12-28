@@ -28,11 +28,23 @@ export CARGO_TARGET_DIR="$STAGE_DIR/target"
 OUT="$PWD/dist"
 mkdir -p "$OUT"
 
-echo "── Windows x86_64 リリースビルド (v$SHORT, /tmp 隔離) ──"
+echo "── Windows x86_64 リリースビルド (v$SHORT, /tmp 隔離, +crt-static) ──"
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
 cargo xwin build --release --target x86_64-pc-windows-msvc
 
 EXE_PATH="$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/AIUsageBarometer.exe"
 [ -f "$EXE_PATH" ] || { echo "✘ AIUsageBarometer.exe が見つかりません: $EXE_PATH" >&2; exit 1; }
+
+# Fail-closed PE import gate: forbid dynamic VC++ CRT or eager winsqlite3.dll imports
+LLVM_READOBJ="/opt/homebrew/opt/llvm/bin/llvm-readobj"
+if [ -x "$LLVM_READOBJ" ]; then
+  if "$LLVM_READOBJ" --coff-imports "$EXE_PATH" | grep -Eqi 'Name:.*(VCRUNTIME|api-ms-win-crt|winsqlite3\.dll)'; then
+    echo "✘ 不正な動的依存 DLL が検出されました:" >&2
+    "$LLVM_READOBJ" --coff-imports "$EXE_PATH" | grep -i 'Name:' >&2
+    exit 1
+  fi
+  echo "✔ PE 静的 CRT 検証通過（VCRUNTIME / api-ms-win-crt / winsqlite3 静的依存ゼロ）"
+fi
 
 ICO_PATH="$(find "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/build" -name app.ico -print -quit)"
 [ -f "$ICO_PATH" ] || { echo "✘ app.ico が見つかりません" >&2; exit 1; }

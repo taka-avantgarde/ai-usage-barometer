@@ -128,7 +128,7 @@ impl HttpClient for WinHttpClient {
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
         };
 
-        let ua = Self::to_wide("AIUsageBarometer/0.11.0");
+        let ua = Self::to_wide(concat!("AIUsageBarometer/", env!("CARGO_PKG_VERSION")));
         let h_session = HInternet(unsafe {
             WinHttpOpen(ua.as_ptr(), access_type, ptr::null(), ptr::null(), 0)
         });
