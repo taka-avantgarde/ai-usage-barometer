@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2 — 2026-12-31
+
+- Switch Microsoft Store distribution from Unpackaged Win32 (rejected under policy `10.2.9` for unsigned `.exe`) to **MSIX (`runFullTrust`)** (`Store ID: 9MW18M357CFL`, `AtlasAssociatesInc.AIUsageBarometer`), enabling complimentary Microsoft Store code signing and hosting.
+- Add zero-new-import runtime MSIX detection (`GetCurrentPackageFamilyName` via dynamic `GetProcAddress` in `win/src/providers/updater.rs`) that disables self-update checks/downloads under Microsoft Store management (Policy `10.2.4`) and delegates startup registration to `uap5:StartupTask` (`ms-settings:startupapps`) in `win/src/win32_ui.rs`.
+- Extend `win/bundle.sh` to build and fail-closed validate `AIUsageBarometer-v<VERSION>.msix` (quad version `1.11.2.0`) directly on macOS in isolated `/tmp` using Microsoft's `makemsix` (`msix-packaging`), including pure-Python anti-aliased tile/logo PNG generation and round-trip unpack verification.
+- Keep standalone NSIS `.exe`, portable `.zip`, `install.ps1`, and `winget` (`AtlasAssociates.AIUsageBarometer`) unchanged for direct GitHub Releases.
+
 ## 0.11.1 — 2026-12-28
 
 - Statically link the Windows MSVC CRT (`-C target-feature=+crt-static` via `win/.cargo/config.toml` and `win/bundle.sh`) so `AIUsageBarometer.exe` runs on clean Windows 10/11 machines and Windows Sandbox with zero `VCRUNTIME140.dll` or `api-ms-win-crt-*.dll` dependencies.

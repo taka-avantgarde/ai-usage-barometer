@@ -20,9 +20,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE,
 };
 use windows_sys::Win32::UI::Shell::{
-    SHQueryUserNotificationState, Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP,
-    NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW,
-    NOTIFYICON_VERSION_4, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+    SHQueryUserNotificationState, ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_INFO,
+    NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+    QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -392,6 +393,33 @@ fn create_hicon_from_canvas(canvas: &Canvas) -> HICON {
 }
 
 fn is_open_at_login() -> bool {
+    if let Some(pfn) = crate::providers::updater::msix_package_family_name() {
+        let subkey = to_wide(&format!(
+            r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\{pfn}\AIUsageBarometerStartup"
+        ));
+        let name = to_wide("State");
+        let mut hkey = ptr::null_mut();
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) } != 0
+        {
+            return false;
+        }
+        let mut ty: u32 = 0;
+        let mut state_val: u32 = 0;
+        let mut size: u32 = core::mem::size_of::<u32>() as u32;
+        let rc = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name.as_ptr(),
+                ptr::null(),
+                &mut ty,
+                (&mut state_val as *mut u32).cast::<u8>(),
+                &mut size,
+            )
+        };
+        unsafe { RegCloseKey(hkey) };
+        return rc == 0 && ty == REG_DWORD && size == 4 && state_val == 2;
+    }
+
     let subkey = to_wide(RUN_KEY_PATH);
     let name = to_wide(RUN_VALUE_NAME);
     let mut hkey = ptr::null_mut();
@@ -413,6 +441,24 @@ fn is_open_at_login() -> bool {
 }
 
 fn set_open_at_login(enabled: bool) {
+    if crate::providers::updater::is_msix_packaged() {
+        if enabled != is_open_at_login() {
+            let verb = to_wide("open");
+            let uri = to_wide("ms-settings:startupapps");
+            unsafe {
+                ShellExecuteW(
+                    ptr::null_mut(),
+                    verb.as_ptr(),
+                    uri.as_ptr(),
+                    ptr::null(),
+                    ptr::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
+        }
+        return;
+    }
+
     let subkey = to_wide(RUN_KEY_PATH);
     let name = to_wide(RUN_VALUE_NAME);
     let mut hkey = ptr::null_mut();
@@ -1343,7 +1389,7 @@ fn trigger_refresh(state: &mut AppState, force: bool) {
 }
 
 fn trigger_update(state: &mut AppState) {
-    if state.is_updating {
+    if crate::providers::updater::is_msix_packaged() || state.is_updating {
         return;
     }
     state.is_updating = true;

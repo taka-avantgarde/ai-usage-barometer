@@ -9,6 +9,63 @@ use crate::palette::{is_valid_semver, semver_is_newer, APP_VERSION};
 use crate::providers::http::HttpClient;
 use crate::settings::{write_atomic, SettingsStore};
 
+/// Returns the MSIX Package Family Name when running inside a packaged
+/// Microsoft Store container, or `None` for unpackaged Win32 / portable runs.
+/// Uses dynamic `GetProcAddress` lookup on `kernel32.dll` so zero new static
+/// DLL imports enter the PE import table.
+#[cfg(windows)]
+pub fn msix_package_family_name() -> Option<String> {
+    use std::ptr;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+
+    type GetCurrentPfnFn = unsafe extern "system" fn(*mut u32, *mut u16) -> i32;
+    const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+
+    static CACHED: OnceLock<Option<String>> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let k32: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
+            let hmod = unsafe { GetModuleHandleW(k32.as_ptr()) };
+            if hmod.is_null() {
+                return None;
+            }
+            let proc = unsafe { GetProcAddress(hmod, b"GetCurrentPackageFamilyName\0".as_ptr()) }?;
+            let get_pfn: GetCurrentPfnFn = unsafe { core::mem::transmute(proc) };
+
+            let mut len: u32 = 0;
+            let rc = unsafe { get_pfn(&mut len, ptr::null_mut()) };
+            if rc != ERROR_INSUFFICIENT_BUFFER || len == 0 || len > 256 {
+                return None;
+            }
+            let mut buf = vec![0u16; len as usize];
+            let rc2 = unsafe { get_pfn(&mut len, buf.as_mut_ptr()) };
+            if rc2 != 0 || len == 0 {
+                return None;
+            }
+            let end = (len as usize).saturating_sub(1).min(buf.len());
+            let pfn = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+            if pfn.is_empty() {
+                None
+            } else {
+                Some(pfn)
+            }
+        })
+        .clone()
+}
+
+#[cfg(not(windows))]
+pub fn msix_package_family_name() -> Option<String> {
+    std::env::var("AIBAR_TEST_MSIX_PFN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+pub fn is_msix_packaged() -> bool {
+    msix_package_family_name().is_some()
+}
+
 const RELEASES_LATEST_URL: &str =
     "https://api.github.com/repos/taka-avantgarde/ai-usage-barometer/releases/latest";
 const ALLOWED_DOWNLOAD_PREFIX: &str =
@@ -29,6 +86,12 @@ pub fn check_latest_release(
     force: bool,
     now: i64,
 ) -> UpdateInfo {
+    if is_msix_packaged() {
+        return UpdateInfo {
+            available: false,
+            latest: String::new(),
+        };
+    }
     let file = store.file_path("latest_release");
     let ttl = if force { 30 } else { 900 };
     let mut latest = String::new();
@@ -97,6 +160,9 @@ pub fn download_and_verify_installer(
     store: &SettingsStore,
     client: &dyn HttpClient,
 ) -> Result<(String, PathBuf), String> {
+    if is_msix_packaged() {
+        return Err("updates are managed by Microsoft Store".to_string());
+    }
     let headers = [
         ("Accept", "application/vnd.github+json"),
         ("User-Agent", "AIUsageBarometer"),
@@ -237,5 +303,42 @@ mod tests {
             Some(h)
         );
         assert_eq!(expected_sha256_from_sums(&text, "other.exe"), None);
+    }
+
+    #[test]
+    fn msix_mode_disables_self_update() {
+        struct PanicClient;
+        impl HttpClient for PanicClient {
+            fn request(
+                &self,
+                _method: &str,
+                _url: &str,
+                _headers: &[(&str, &str)],
+                _body: Option<&[u8]>,
+                _timeout_ms: u32,
+                _insecure: bool,
+            ) -> Result<crate::providers::http::HttpResponse, String> {
+                panic!("HTTP client must not be called in MSIX mode");
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("aib-msix-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let store = SettingsStore::new(dir.clone());
+        std::env::set_var(
+            "AIBAR_TEST_MSIX_PFN",
+            "AtlasAssociatesInc.AIUsageBarometer_n7a86xd6tnzqc",
+        );
+
+        let info = check_latest_release(&store, &PanicClient, true, 1_700_000_000);
+        assert!(!info.available);
+        assert!(info.latest.is_empty());
+
+        let err = download_and_verify_installer(&store, &PanicClient).unwrap_err();
+        assert_eq!(err, "updates are managed by Microsoft Store");
+
+        std::env::remove_var("AIBAR_TEST_MSIX_PFN");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

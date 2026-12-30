@@ -8,7 +8,7 @@
 
 - **デュアルOSネイティブ配布形態**:
   - **macOS (`macOS 13.0+`)**: **`AI Usage Barometer.app`**（Bundle ID: `io.atlasassociates.aiusagebarometer`、Developer ID 署名・Apple 公証済み `.zip`、`install-app.sh`）。Mac App Store は App Sandbox により他社 Keychain・隠しドットフォルダ・バックグラウンド自動更新が禁止されるため恒久除外。
-  - **Windows (`Windows 10 1903+ / Windows 11`)**: **`AIUsageBarometer.exe`**（`win/`、Rust + Win32 ゼロ依存単一 GUI バイナリ、per-user サイレント NSIS インストーラ `AIUsageBarometer-Setup-v<VERSION>.exe`、ポータブル `.zip`、`install.ps1`、`winget` `AtlasAssociates.AIUsageBarometer`、Microsoft Store Unpackaged Win32）。
+  - **Windows (`Windows 10 1903+ / Windows 11`)**: **`AIUsageBarometer.exe`**（`win/`、Rust + Win32 ゼロ依存単一 GUI バイナリ、per-user サイレント NSIS インストーラ `AIUsageBarometer-Setup-v<VERSION>.exe`、ポータブル `.zip`、`install.ps1`、`winget` `AtlasAssociates.AIUsageBarometer`、Microsoft Store **MSIX `runFullTrust`** パッケージ `AIUsageBarometer-v<VERSION>.msix`［Store ID: `9MW18M357CFL`］）。
 - **SwiftBar 廃止**: `install.sh`, `install-app.sh`, `update.sh`, `README*.md`（全14言語）, 公式サイト（全21言語）において SwiftBar のインストールや案内を行わない。`install.sh` は `install-app.sh` への互換フォワードとし、レガシーな `~/SwiftBar` プラグイン残骸があれば自動清掃する。
 - **3大AIサービスと固有カラーパレット**:
   - **Claude**: Healthy `#C66D28` / Warning `#B65A1E` / Critical `#C52E22`
@@ -55,7 +55,7 @@
    - `AppDelegate` は直近の `lastUsage: Usage?` をメモリ保持し、設定パネルで `Save` を押した瞬間にメインスレッドで 0ms 即時反映した上でバックグラウンド同期を行う。
 
 - **Windows ワークスペース外隔離クロスビルド (`win/bundle.sh`)**:
-  - `CARGO_TARGET_DIR` を `/tmp/ai-usage-barometer-win-build.XXXXXX` に隔離し、ワークスペースの `win/dist/` には最終配布物（`AIUsageBarometer-Setup-v<VERSION>.exe`, `AIUsageBarometer-Windows-x64-v<VERSION>.zip`, `SHA256SUMS-Windows-v<VERSION>.txt`）のみを出力し、一時ディレクトリは `trap` で即座に削除する。
+  - `CARGO_TARGET_DIR` を `/tmp/ai-usage-barometer-win-build.XXXXXX` に隔離し、ワークスペースの `win/dist/` には最終配布物（`AIUsageBarometer-Setup-v<VERSION>.exe`, `AIUsageBarometer-Windows-x64-v<VERSION>.zip`, `AIUsageBarometer-v<VERSION>.msix`, `SHA256SUMS-Windows-v<VERSION>.txt`）のみを出力し、一時ディレクトリは `trap` で即座に削除する。
 
 ---
 

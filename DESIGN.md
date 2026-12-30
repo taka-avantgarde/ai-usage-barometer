@@ -365,7 +365,12 @@ installed, so `win/` implements a single zero-dependency Rust + Win32 GUI binary
   First Run picker, System Tray icon (`Shell_NotifyIconW`), and live Taskbar
   icon (`WM_SETICON`).
 
-Unlike the Mac App Store, the **Microsoft Store** permits **Unpackaged Win32**
-desktop apps without App Sandbox, allowing full zero-config access to local AI
-credentials and dotfiles while avoiding SmartScreen friction alongside `winget`
-(`AtlasAssociates.AIUsageBarometer`) and direct GitHub Releases (`install.ps1`).
+Unlike the Mac App Store, the **Microsoft Store** permits **MSIX (`runFullTrust`)**
+desktop bridge packages where the Store supplies complimentary code signing and
+hosting (avoiding policy `10.2.9` commercial certificate requirements). When
+running inside an MSIX container (`GetCurrentPackageFamilyName` looked up
+dynamically from `kernel32.dll`), the app disables self-update checks/downloads
+(delegating updates to Microsoft Store) and integrates `uap5:StartupTask`
+(`ms-settings:startupapps`). Standalone NSIS `.exe`, portable `.zip`,
+`install.ps1`, and `winget` (`AtlasAssociates.AIUsageBarometer`) remain
+available for direct distribution.

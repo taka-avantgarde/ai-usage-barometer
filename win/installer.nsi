@@ -4,7 +4,7 @@ Unicode True
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.11.1"
+  !define VERSION "0.11.2"
 !endif
 !ifndef BIN_PATH
   !define BIN_PATH "AIUsageBarometer.exe"

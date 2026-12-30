@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: AtlasAssociates.AIUsageBarometer
-PackageVersion: 0.11.1
+PackageVersion: 0.11.2
 Platform:
 - Windows.Desktop
 MinimumOSVersion: 10.0.18362.0
@@ -16,7 +16,7 @@ UpgradeBehavior: install
 ProductCode: AIUsageBarometer
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/taka-avantgarde/ai-usage-barometer/releases/download/v0.11.1/AIUsageBarometer-Setup-v0.11.1.exe
-  InstallerSha256: 541F525E4C83C52C962C2A2D2F3C34288680F41FE34B9A5FDDCD0063DB1EECE4
+  InstallerUrl: https://github.com/taka-avantgarde/ai-usage-barometer/releases/download/v0.11.2/AIUsageBarometer-Setup-v0.11.2.exe
+  InstallerSha256: BC7E81C4AE3A864372F9164DC8C78E30F4A8965C13482DF98A95EB753E10983A
 ManifestType: installer
 ManifestVersion: 1.9.0
