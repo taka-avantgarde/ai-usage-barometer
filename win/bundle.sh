@@ -264,6 +264,7 @@ for path_str in [
     if p.exists():
         txt = p.read_text(encoding="utf-8")
         txt = re.sub(r'^PackageVersion: .*$', f'PackageVersion: {ver}', txt, flags=re.M)
+        txt = re.sub(r'^ReleaseNotesUrl: .*$', f'ReleaseNotesUrl: https://github.com/taka-avantgarde/ai-usage-barometer/releases/tag/v{ver}', txt, flags=re.M)
         p.write_text(txt, encoding="utf-8")
 
 inst = pathlib.Path("packaging/winget/AtlasAssociates.AIUsageBarometer.installer.yaml")
